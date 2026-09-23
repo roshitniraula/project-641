@@ -18,4 +18,15 @@ Not yet implemented (Phase 1 scaffold).
 ### Open item
 Confirm whether the Gamma API already returns a structured category/tag field before finalizing the `markets.category` column — if it exists, don't duplicate it with NLP topic-clustering later.
 
+## Verify locally
+
+After adding schemas to this folder, initialize a fresh disposable stack and verify both stores:
+
+```
+docker compose exec mysql mysql -u app -p polymarket -e "show tables;"
+docker compose exec cassandra cqlsh -e "describe keyspaces"
+```
+
+MySQL init scripts run only on creation of an empty MySQL volume. Cassandra `.cql` files must be applied explicitly and the chosen command documented here. Removing volumes destroys local data, so do that only when a fresh disposable stack is intended.
+
 See [`docs/proposal/build-plan.docx`](../docs/proposal/build-plan.docx) for full task breakdown and reading list.

@@ -12,6 +12,9 @@ Not yet implemented (Phase 1 scaffold).
 - Phase 1 acceptance: a minimal producer that publishes a test message is sufficient — real Gamma integration can land in Phase 2
 
 ## Verify locally
+
+No runnable producer exists yet. When implementation lands, document its exact command above this observation step, then run:
+
 ```
 docker exec -it polymarket-kafka kafka-console-consumer.sh \
   --topic polymarket-trades --from-beginning --bootstrap-server localhost:9092

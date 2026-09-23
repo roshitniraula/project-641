@@ -51,8 +51,9 @@ Everyone develops inside their own VirtualBox VM (Docker already set up from the
 ```
 git clone <repo-url> && cd project-641
 cp .env.example .env          # defaults work fine for local dev
-docker-compose up -d
-docker-compose ps             # confirm polymarket-kafka, polymarket-cassandra, polymarket-mysql are Up
+./scripts/preflight.sh
+docker compose up -d          # use docker-compose if your VM has the legacy command
+docker compose ps             # wait for all three services to report healthy
 ```
 
 Verify each service is reachable:
@@ -62,9 +63,26 @@ docker exec -it polymarket-cassandra cqlsh -e "describe keyspaces"
 docker exec -it polymarket-mysql mysql -u app -p polymarket -e "show tables;"
 ```
 
-When done for the day: `docker-compose down` (data persists in named volumes; add `-v` to wipe it).
+When done for the day: `docker compose down` (or the legacy `docker-compose down`). Data persists in named volumes; add `-v` only when you intentionally want to wipe it.
 
 If you want to view the dashboard from your host machine's browser instead of inside the VM, set up VirtualBox port forwarding for the ports you need.
+
+### Shared local connection contract
+
+Copy `.env.example` and use its variable names in application code instead of repeating connection details. Clients running directly in the VM use `localhost:9092`, `localhost:9042`, and `localhost:3306`. A future service running inside this Compose project must use the service names instead: Kafka is `kafka:29092`, Cassandra is `cassandra:9042`, and MySQL is `mysql:3306`.
+
+MySQL `.sql` files run only when its named volume is first initialized. Cassandra `.cql` files remain a manual step, as documented in [`sql/README.md`](sql/README.md). Do not delete volumes just to re-run a schema without coordinating with teammates; `docker compose down -v` removes all local stack data.
+
+## Teammate handoff checklist
+
+1. Read [`AGENTS.md`](AGENTS.md), this README, and the README in the folder you own.
+2. Copy `.env.example` to `.env`, then run `./scripts/preflight.sh` before starting work.
+3. Review §8 of the architecture draft. Do not silently settle an item still marked OPEN.
+4. Create a branch named `<area>/<short-description>` and keep the PR within one owner area where possible.
+5. Add dependencies and an exact run/test command to your component README as part of the same PR.
+6. Before handoff, run `./scripts/preflight.sh --running` with the stack up and record any component-specific verification in the PR.
+
+Current cross-component contracts are intentionally minimal. Schema owners should land table definitions before downstream owners hard-code columns; producers and consumers should agree on a versioned message example before implementing both sides independently.
 
 ## Git workflow
 
@@ -76,7 +94,9 @@ If you want to view the dashboard from your host machine's browser instead of in
 
 ## Current status
 
-Phase 1 scaffold — folder structure, shared `docker-compose.yml`, and reference docs are in place. No pipeline code has been written yet. Phase 1 target (due Oct 14): all three containers running, a minimal Kafka producer/consumer moving a test message into Cassandra, and a MySQL `markets` table with sample rows.
+Phase 1 scaffold — folder structure, shared `docker-compose.yml`, environment contract, and reference docs are in place. No pipeline code or database schema has been written yet. Phase 1 target (due Oct 14): all three containers running, a minimal Kafka producer/consumer moving a test message into Cassandra, and a MySQL `markets` table with sample rows.
+
+The Compose file has static configuration and health checks, but it still needs to be smoke-tested on a teammate VM with Docker; see the handoff checklist above. The proposal's category field, ingestion transport, and final K-means `k` remain open decisions.
 
 ## Docs
 

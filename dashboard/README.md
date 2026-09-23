@@ -13,4 +13,8 @@ Not yet implemented (Phase 1 scaffold).
 - End-to-end test: confirm a message published by the Kafka producer eventually shows up as a flagged row here
 - Own the validation write-up (spot-checks, face-validity check) — see [`spark-jobs/README.md`](../spark-jobs/README.md)
 
+## Verify locally
+
+No runnable dashboard exists yet. When implementation lands, document its exact launch command and port here. Verification should include an empty-state check and a seeded `flagged_windows` row; the end-to-end pipeline check remains a separate integration milestone.
+
 See [`docs/proposal/build-plan.docx`](../docs/proposal/build-plan.docx) for full task breakdown and reading list.

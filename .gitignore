@@ -7,6 +7,9 @@ __pycache__/
 .venv/
 venv/
 
+# Data puller output (scripts/pull_polymarket.py)
+data/
+
 # Spark
 spark-warehouse/
 derby.log

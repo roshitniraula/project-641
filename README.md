@@ -7,7 +7,7 @@ CIS 641 Big Data Platform Project (Fall 2026). A platform that ingests live Poly
 ## Architecture
 
 ```
-Polymarket Gamma API (poll on schedule, e.g. every 30s)
+Polymarket public APIs (poll on schedule, e.g. every 30s)
         │
         ▼
 Kafka topic: polymarket-trades
@@ -16,18 +16,21 @@ Kafka topic: polymarket-trades
 Consumer → Cassandra (raw trade log, partitioned by market)
         │
         ▼
-Spark batch job (runs periodically, not per-event):
+Spark batch job on Hadoop (YARN; runs periodically, not per-event):
   - pulls recent trades from Cassandra
   - joins market metadata from MySQL
   - buckets trades into time windows per market
   - computes window features, runs K-means
+  - uses HDFS for staging data and model output
   - writes flagged windows back to MySQL
         │
         ▼
 Dashboard reads flagged_windows table from MySQL
 ```
 
-Full rationale for these choices (why Kafka despite low volume, why K-means over GMM, how anomaly scoring works, validation approach) is in [`docs/proposal/architecture-draft.pdf`](docs/proposal/architecture-draft.pdf).
+Full rationale for these choices (why Kafka despite low volume, why K-means over GMM, how anomaly scoring works, validation approach) is in [`docs/proposal/architecture-draft.pdf`](docs/proposal/architecture-draft.pdf). Running Spark on Hadoop was decided later (2026-10-09) and is recorded in [`Assignments/phase-01.md`](Assignments/phase-01.md).
+
+**Collection starts with files.** [`scripts/pull_polymarket.py`](scripts/pull_polymarket.py) polls Polymarket every 30 s. It writes YES-outcome order-book snapshots (CLOB) and new trades (Data API) to completed JSONL files. A file loader, not built yet, will publish those files to Kafka. The design is in [`docs/polymarket-data-puller-spec.md`](docs/polymarket-data-puller-spec.md). How snapshots are used downstream is still open (Q6 in the tracker).
 
 ## Repo structure
 
@@ -38,6 +41,8 @@ Full rationale for these choices (why Kafka despite low volume, why K-means over
 | [`spark-jobs/`](spark-jobs/) | Roshit | Batch job: feature engineering, K-means, anomaly scoring |
 | [`dashboard/`](dashboard/) | Kevin | Reads `flagged_windows`, renders UI; owns end-to-end integration testing |
 | [`sql/`](sql/) | Alvin | MySQL schema + Cassandra CQL (market metadata, flagged results, raw trades) |
+| [`scripts/`](scripts/) | — | `preflight.sh` stack checks; `pull_polymarket.py` data puller (Roshit) |
+| [`Assignments/`](Assignments/) | — | Phase deliverable tracker, business requirements, architecture diagram (SVG) |
 | [`docs/course/`](docs/course/) | — | Course-provided project summary and grading rubrics (Phase 1 & 2) |
 | [`docs/proposal/`](docs/proposal/) | — | Team's own draft architecture and build plan |
 | [`docker-compose.yml`](docker-compose.yml) | — | Kafka + Cassandra + MySQL, the shared local dev stack |
@@ -67,6 +72,46 @@ When done for the day: `docker compose down` (or the legacy `docker-compose down
 
 If you want to view the dashboard from your host machine's browser instead of inside the VM, set up VirtualBox port forwarding for the ports you need.
 
+### Data puller
+
+The puller runs on a Mac or in the VM. It needs Python 3.11+ and outbound HTTPS, but not the containers. Create a fresh virtual environment in each place; don't copy one between machines.
+
+```
+python3 -m venv .venv && source .venv/bin/activate
+python -m pip install -r requirements.txt
+python scripts/pull_polymarket.py discover --limit 10 --outdir data
+python scripts/pull_polymarket.py collect --interval 30 --cycles 3 --outdir data
+```
+
+Output goes to `data/`, which is gitignored:
+- the market registry, in `data/metadata/markets.json`
+- completed `snapshots_*.jsonl` and `trades_*.jsonl` files, in `data/outbox/ready/`
+- the run log, in `data/logs/collector.log`
+
+`--cycles 40` collects for about 20 minutes. Leave `--cycles` off to run until Ctrl+C. On a Mac, run long collections under `caffeinate -i` so the machine doesn't sleep partway through. `backfill --hours 24` fetches the last day of trades for the same markets.
+
+### Local end-to-end demo (no Docker)
+
+This runs puller files → local scorer → MySQL → Kevin's dashboard on one machine. It stands in for Kafka, Cassandra and Spark until those exist, and needs a local MySQL. On a Mac, use `brew install mysql`; inside the VM, use the Compose `mysql` service.
+
+```
+mysql.server start
+mysql -u root -e "CREATE DATABASE IF NOT EXISTS polymarket;
+  CREATE USER IF NOT EXISTS 'app'@'localhost' IDENTIFIED BY 'apppass';
+  CREATE USER IF NOT EXISTS 'app'@'127.0.0.1' IDENTIFIED BY 'apppass';
+  GRANT ALL ON polymarket.* TO 'app'@'localhost'; GRANT ALL ON polymarket.* TO 'app'@'127.0.0.1';"
+mysql -u app -papppass -h 127.0.0.1 polymarket < dashboard/mock_seed.sql      # Kevin's schema, once
+mysql -u app -papppass -h 127.0.0.1 polymarket -e "DELETE FROM flagged_windows WHERE market_id LIKE 'mkt-%'; DELETE FROM markets WHERE market_id LIKE 'mkt-%';"
+python -m pip install -r requirements.txt -r dashboard/requirements.txt -r spark-jobs/requirements.txt
+python scripts/pull_polymarket.py discover --limit 10 --outdir data
+python scripts/pull_polymarket.py backfill --hours 24 --outdir data
+python scripts/pull_polymarket.py collect --interval 30 --cycles 2 --outdir data
+python spark-jobs/score_windows_local.py --data data
+streamlit run dashboard/app.py                                                  # http://localhost:8501
+```
+
+`dashboard/` exists only on Kevin's `Dashboard` branch until it is merged.
+
 ### Shared local connection contract
 
 Copy `.env.example` and use its variable names in application code instead of repeating connection details. Clients running directly in the VM use `localhost:9092`, `localhost:9042`, and `localhost:3306`. A future service running inside this Compose project must use the service names instead: Kafka is `kafka:29092`, Cassandra is `cassandra:9042`, and MySQL is `mysql:3306`.
@@ -94,7 +139,13 @@ Current cross-component contracts are intentionally minimal. Schema owners shoul
 
 ## Current status
 
-Phase 1 scaffold — folder structure, shared `docker-compose.yml`, environment contract, and reference docs are in place. No pipeline code or database schema has been written yet. Phase 1 target (due Oct 14): all three containers running, a minimal Kafka producer/consumer moving a test message into Cassandra, and a MySQL `markets` table with sample rows.
+Phase 1 is in progress, due Oct 14. Deliverables and open questions are tracked in [`Assignments/phase-01.md`](Assignments/phase-01.md).
+
+- **Done:** folder structure, shared `docker-compose.yml`, environment contract, reference docs, a draft architecture diagram (`Assignments/`), and the first data puller (`scripts/pull_polymarket.py`). The puller is verified against the live API.
+- **In progress elsewhere:** a Streamlit dashboard on the `Dashboard` branch, not merged yet.
+- **Not started:** database schema, Kafka producer/consumer, Spark job, and the Python and Hadoop containers. The professor wants those two containers before Kafka/Cassandra are covered in class.
+
+The original Phase 1 target was all three containers running, a test message moving through Kafka into Cassandra, and a MySQL `markets` table with sample rows. We don't yet know whether the Python and Hadoop containers add to that plan or replace part of it (Q1 in the tracker).
 
 The Compose file has static configuration and health checks, but it still needs to be smoke-tested on a teammate VM with Docker; see the handoff checklist above. The proposal's category field, ingestion transport, and final K-means `k` remain open decisions.
 
@@ -104,5 +155,7 @@ The Compose file has static configuration and health checks, but it still needs 
 - [`docs/course/rubric-phase1.docx`](docs/course/rubric-phase1.docx), [`rubric-phase2.docx`](docs/course/rubric-phase2.docx) — grading rubrics
 - [`docs/proposal/architecture-draft.pdf`](docs/proposal/architecture-draft.pdf) — team's architecture & methodology draft
 - [`docs/proposal/build-plan.docx`](docs/proposal/build-plan.docx) — repo setup, per-role task breakdown, reading lists
+- [`docs/polymarket-data-puller-spec.md`](docs/polymarket-data-puller-spec.md) — data puller spec, with implementation notes
+- [`Assignments/phase-01.md`](Assignments/phase-01.md) — Phase 1 deliverable tracker, open questions, decisions
 
 See also [`AGENTS.md`](AGENTS.md) if you're an AI agent working in this repo.

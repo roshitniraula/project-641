@@ -1,0 +1,236 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1500" viewBox="0 0 2400 1500" role="img" aria-labelledby="title desc">
+  <title id="title">Polymarket Market Surveillance Platform — Architecture Diagram</title>
+  <desc id="desc">Phase 01 architecture: Gamma API polling flows through Python, Kafka, Cassandra, Hadoop and Spark MLlib to MySQL and a human review dashboard. Ubuntu VM and Docker Compose boundaries and unresolved design decisions are shown.</desc>
+  <defs>
+    <marker id="arrow-stream" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#087f8c"/></marker>
+    <marker id="arrow-batch" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#7657b5"/></marker>
+    <marker id="arrow-query" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#334155"/></marker>
+    <marker id="arrow-open" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#c27a19"/></marker>
+    <marker id="arrow-control" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto"><path d="M1 1 L10 5.5 L1 10 Z" fill="#94a3b8"/></marker>
+    <filter id="shadow" x="-15%" y="-15%" width="130%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#19324c" flood-opacity=".09"/></filter>
+    <style>
+      text { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; fill: #172b43; }
+      .title { font-size: 43px; font-weight: 750; letter-spacing: -.8px; }
+      .subtitle { font-size: 21px; fill: #53677d; }
+      .boundary-title { font-size: 19px; font-weight: 750; letter-spacing: .5px; }
+      .boundary-sub { font-size: 15px; fill: #62768b; }
+      .node-title { font-size: 20px; font-weight: 720; }
+      .node-sub { font-size: 15px; fill: #52677d; }
+      .tiny { font-size: 13px; fill: #61758a; }
+      .flow { font-size: 14px; font-weight: 730; }
+      .flow-sub { font-size: 12px; font-weight: 550; }
+      .tag { font-size: 11px; font-weight: 800; letter-spacing: .45px; }
+      .open-head { font-size: 14px; font-weight: 800; fill: #92540c; }
+      .open-copy { font-size: 12px; fill: #76531f; }
+    </style>
+  </defs>
+  <rect width="2400" height="1500" fill="#f4f7fb"/>
+  <circle cx="2250" cy="100" r="260" fill="#eaf1fa"/>
+  <circle cx="90" cy="1390" r="200" fill="#edf5f4"/>
+
+  <!-- Header -->
+  <text x="70" y="76" class="title">Polymarket Market Surveillance Platform</text>
+  <text x="72" y="112" class="subtitle">Architecture Diagram · Phase 01 · Statistical Anomaly Detector for human review.</text>
+  <rect x="2015" y="48" width="315" height="42" rx="21" fill="#e7edf5"/>
+  <text x="2172" y="75" text-anchor="middle" class="tiny" style="font-weight:800; letter-spacing:.8px">PHASE 01 TARGET ARCHITECTURE</text>
+
+  <!-- Environment boundaries -->
+  <rect x="320" y="155" width="1705" height="1015" rx="28" fill="#edf3fa" stroke="#6783a4" stroke-width="2.5" stroke-dasharray="12 8"/>
+  <rect x="346" y="139" width="395" height="38" rx="12" fill="#e3ebf5"/>
+  <text x="365" y="164" class="boundary-title">UBUNTU VM (VIRTUALBOX)</text>
+  <rect x="695" y="139" width="180" height="38" rx="10" fill="#e3ebf5"/>
+  <text x="709" y="163" class="boundary-sub">one per teammate</text>
+  <rect x="345" y="220" width="1647" height="875" rx="24" fill="#fff" stroke="#9baec2" stroke-width="2" stroke-dasharray="7 7"/>
+  <rect x="370" y="204" width="415" height="37" rx="11" fill="#fff"/>
+  <text x="386" y="229" class="boundary-title" style="font-size:17px">DOCKER COMPOSE NETWORK</text>
+  <rect x="675" y="204" width="340" height="37" rx="10" fill="#fff"/>
+  <text x="688" y="228" class="boundary-sub">one docker-compose.yml · planned services shown</text>
+
+  <!-- External source -->
+  <g filter="url(#shadow)" transform="translate(-10 0)">
+    <path d="M80 350 C80 329 99 313 122 313 C132 285 164 270 193 280 C208 258 249 264 257 294 C281 300 291 321 282 340 C300 356 287 385 265 387 L111 387 C88 387 73 369 80 350Z" fill="#e6f4f3" stroke="#2c8b86" stroke-width="2"/>
+  </g>
+  <text x="184" y="333" text-anchor="middle" class="node-title" style="font-size:17px">Polymarket</text>
+  <text x="184" y="354" text-anchor="middle" class="node-sub">Gamma API</text>
+  <rect x="113" y="361" width="142" height="20" rx="10" fill="#cdebe7"/>
+  <text x="184" y="375" text-anchor="middle" class="tag" fill="#176e69">INPUT · UPSTREAM</text>
+
+  <!-- Producer -->
+  <g filter="url(#shadow)"><rect x="350" y="295" width="235" height="128" rx="17" fill="#e9f2ff" stroke="#5791ce" stroke-width="2"/></g>
+  <rect x="350" y="295" width="9" height="128" rx="5" fill="#3984cf"/>
+  <text x="373" y="328" class="node-title">Producer</text>
+  <text x="373" y="351" class="node-sub">Python service</text>
+  <text x="373" y="379" class="tiny">Polls Gamma about every 30 s;</text>
+  <text x="373" y="398" class="tiny">publishes events</text>
+  <rect x="507" y="307" width="60" height="21" rx="10" fill="#fff0d9"/><text x="537" y="322" text-anchor="middle" class="tag" fill="#9b5c0b">OPEN*</text>
+
+  <!-- Kafka -->
+  <g filter="url(#shadow)"><rect x="680" y="295" width="260" height="128" rx="17" fill="#fff5df" stroke="#d5a23c" stroke-width="2"/></g>
+  <rect x="680" y="295" width="9" height="128" rx="5" fill="#d29a2e"/>
+  <text x="705" y="328" class="node-title">Kafka</text>
+  <text x="705" y="352" class="node-sub">topic: polymarket-trades</text>
+  <text x="705" y="380" class="tiny">Event stream; decouples</text>
+  <text x="705" y="399" class="tiny">ingestion from storage</text>
+  <rect x="821" y="307" width="98" height="21" rx="10" fill="#fff0d9"/><text x="870" y="322" text-anchor="middle" class="tag" fill="#9b5c0b">EVENT STREAM</text>
+
+  <!-- Consumer -->
+  <g filter="url(#shadow)"><rect x="1025" y="295" width="235" height="128" rx="17" fill="#e9f2ff" stroke="#5791ce" stroke-width="2"/></g>
+  <rect x="1025" y="295" width="9" height="128" rx="5" fill="#3984cf"/>
+  <text x="1048" y="328" class="node-title">Consumer</text>
+  <text x="1048" y="351" class="node-sub">Python service</text>
+  <text x="1048" y="379" class="tiny">Reads trade events and</text>
+  <text x="1048" y="398" class="tiny">writes each event to Cassandra</text>
+
+  <!-- Cassandra -->
+  <g filter="url(#shadow)"><rect x="1370" y="295" width="285" height="128" rx="17" fill="#e9f6ef" stroke="#4b9d76" stroke-width="2"/></g>
+  <rect x="1370" y="295" width="9" height="128" rx="5" fill="#438f6d"/>
+  <text x="1394" y="328" class="node-title">Cassandra</text>
+  <text x="1394" y="351" class="node-sub">raw trades · partitioned by market</text>
+  <text x="1394" y="379" class="tiny">Raw trade log, ordered by time</text>
+  <rect x="1394" y="389" width="132" height="20" rx="10" fill="#d8eee2"/><text x="1460" y="403" text-anchor="middle" class="tag" fill="#216b4b">STRUCTURED · NoSQL</text>
+
+  <!-- F1-F4 streaming flows -->
+  <path d="M292 340 L342 340" fill="none" stroke="#087f8c" stroke-width="4"/>
+  <path d="M342 340 L331 334 L331 346 Z" fill="#087f8c"/>
+  <rect x="350" y="247" width="250" height="44" rx="10" fill="#fff" stroke="#cbd8e5"/>
+  <text x="475" y="265" text-anchor="middle" class="flow" fill="#087f8c">F1 · REAL-TIME</text><text x="475" y="282" text-anchor="middle" class="flow-sub">REST poll (WebSocket OPEN)</text>
+  <path d="M585 360 L672 360" fill="none" stroke="#087f8c" stroke-width="4"/>
+  <path d="M672 360 L661 354 L661 366 Z" fill="#087f8c"/>
+  <rect x="580" y="367" width="105" height="38" rx="9" fill="#fff" stroke="#cbd8e5"/><text x="632" y="383" text-anchor="middle" class="flow" fill="#087f8c">F2 · JSON</text><text x="632" y="398" text-anchor="middle" class="flow-sub">trade events</text>
+  <path d="M940 360 L1017 360" fill="none" stroke="#087f8c" stroke-width="4"/>
+  <path d="M1017 360 L1006 354 L1006 366 Z" fill="#087f8c"/>
+  <rect x="937" y="367" width="106" height="38" rx="9" fill="#fff" stroke="#cbd8e5"/><text x="990" y="383" text-anchor="middle" class="flow" fill="#087f8c">F3 · STREAM</text><text x="990" y="398" text-anchor="middle" class="flow-sub">consume topic</text>
+  <path d="M1260 360 L1362 360" fill="none" stroke="#087f8c" stroke-width="4"/>
+  <path d="M1362 360 L1351 354 L1351 366 Z" fill="#087f8c"/>
+  <rect x="1262" y="367" width="106" height="38" rx="9" fill="#fff" stroke="#cbd8e5"/><text x="1315" y="383" text-anchor="middle" class="flow" fill="#087f8c">F4 · REAL-TIME</text><text x="1315" y="398" text-anchor="middle" class="flow-sub">raw trade rows</text>
+
+  <!-- OPEN loader -->
+  <rect x="338" y="502" width="275" height="91" rx="15" fill="#fff8e9" stroke="#d49a35" stroke-width="2" stroke-dasharray="6 5"/>
+  <text x="359" y="529" class="open-head">OPEN · Metadata loader</text>
+  <text x="359" y="552" class="open-copy">No component assigned to load</text>
+  <text x="359" y="571" class="open-copy">Gamma market details and rules text</text>
+  <path d="M475 594 L475 650" fill="none" stroke="#c27a19" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/>
+  <path d="M475 650 L469 639 L481 639 Z" fill="#c27a19"/>
+  <rect x="421" y="607" width="108" height="31" rx="9" fill="#fff" stroke="#e4cfaa"/><text x="475" y="627" text-anchor="middle" class="flow" fill="#9d6414">F5 · OPEN</text>
+
+  <!-- MySQL -->
+  <g filter="url(#shadow)"><rect x="330" y="665" width="330" height="223" rx="19" fill="#e9f6ef" stroke="#4b9d76" stroke-width="2"/></g>
+  <rect x="330" y="665" width="10" height="223" rx="5" fill="#438f6d"/>
+  <text x="356" y="700" class="node-title">MySQL</text>
+  <text x="356" y="727" class="node-sub">markets · flagged_windows</text>
+  <line x1="356" y1="741" x2="632" y2="741" stroke="#c4dfcf"/>
+  <text x="356" y="769" class="tiny">Market metadata and rules text;</text>
+  <text x="356" y="789" class="tiny">stores flagged results and features</text>
+  <rect x="356" y="812" width="126" height="21" rx="10" fill="#d8eee2"/><text x="419" y="827" text-anchor="middle" class="tag" fill="#216b4b">STRUCTURED</text>
+  <rect x="490" y="812" width="151" height="21" rx="10" fill="#f3eafa"/><text x="565" y="827" text-anchor="middle" class="tag" fill="#68449b">UNSTRUCTURED · RULES</text>
+  <text x="356" y="864" class="tiny">Relational metadata + free-text criteria</text>
+
+  <!-- Hadoop boundary, Spark and HDFS -->
+  <rect x="855" y="588" width="760" height="394" rx="23" fill="#f4effb" stroke="#8a70b6" stroke-width="2.5"/>
+  <rect x="878" y="570" width="210" height="39" rx="11" fill="#f4effb"/>
+  <text x="894" y="597" class="boundary-title" fill="#664a98">HADOOP</text>
+  <text x="982" y="596" class="boundary-sub">YARN + HDFS</text>
+  <rect x="1378" y="603" width="215" height="25" rx="12" fill="#fff0d9"/><text x="1485" y="620" text-anchor="middle" class="tag" fill="#9b5c0b">TOPOLOGY OPEN · SINGLE GROUP</text>
+  <g filter="url(#shadow)"><rect x="892" y="650" width="425" height="275" rx="18" fill="#fff" stroke="#8b72b5" stroke-width="2"/></g>
+  <rect x="892" y="650" width="10" height="275" rx="5" fill="#7657b5"/>
+  <text x="919" y="688" class="node-title">Spark batch job</text>
+  <text x="919" y="715" class="node-sub">runs on YARN · Spark MLlib K-means</text>
+  <rect x="919" y="738" width="126" height="22" rx="11" fill="#e9def8"/><text x="982" y="754" text-anchor="middle" class="tag" fill="#5d3d91">MACHINE LEARNING</text>
+  <text x="919" y="791" class="tiny">Buckets trades into per-market windows,</text>
+  <text x="919" y="812" class="tiny">computes features, scores and flags windows</text>
+  <text x="919" y="851" class="tiny">Unit of analysis: market-time window</text>
+  <text x="919" y="879" class="tiny">Periodic batch processing · final k OPEN</text>
+  <g filter="url(#shadow)"><rect x="1370" y="684" width="215" height="190" rx="17" fill="#fff" stroke="#8b72b5" stroke-width="2"/></g>
+  <rect x="1370" y="684" width="9" height="190" rx="5" fill="#7657b5"/>
+  <text x="1395" y="721" class="node-title">HDFS</text>
+  <text x="1395" y="751" class="node-sub">staging data</text>
+  <text x="1395" y="775" class="node-sub">model output</text>
+  <text x="1395" y="825" class="tiny">Hadoop storage</text>
+  <rect x="1395" y="838" width="126" height="20" rx="10" fill="#d8eee2"/>
+  <text x="1458" y="852" text-anchor="middle" class="tag" fill="#216b4b">STRUCTURED</text>
+  <!-- F8 Spark <-> HDFS -->
+  <path d="M1317 770 L1361 770" fill="none" stroke="#7657b5" stroke-width="3.5" stroke-dasharray="10 7"/>
+  <path d="M1361 787 L1317 787" fill="none" stroke="#7657b5" stroke-width="3.5" stroke-dasharray="10 7"/>
+  <path d="M1361 770 L1350 764 L1350 776 Z" fill="#7657b5"/>
+  <path d="M1317 787 L1328 781 L1328 793 Z" fill="#7657b5"/>
+  <rect x="1295" y="733" width="96" height="30" rx="8" fill="#fff" stroke="#d8cce9"/><text x="1343" y="753" text-anchor="middle" class="flow" fill="#7657b5">F8 · BATCH</text>
+
+  <!-- Batch flows F6 and F7 -->
+  <path d="M1512 423 C1512 490 1110 495 1110 641" fill="none" stroke="#7657b5" stroke-width="4" stroke-dasharray="11 8"/>
+  <path d="M1110 641 L1104 630 L1116 630 Z" fill="#7657b5"/>
+  <rect x="1218" y="464" width="184" height="42" rx="10" fill="#fff" stroke="#d8cce9"/><text x="1310" y="482" text-anchor="middle" class="flow" fill="#7657b5">F6 · BATCH</text><text x="1310" y="498" text-anchor="middle" class="flow-sub">recent trades</text>
+  <path d="M660 776 C755 776 755 881 883 881" fill="none" stroke="#7657b5" stroke-width="4" stroke-dasharray="11 8"/>
+  <path d="M883 881 L872 875 L872 887 Z" fill="#7657b5"/>
+  <rect x="703" y="818" width="176" height="42" rx="10" fill="#fff" stroke="#d8cce9"/><text x="791" y="836" text-anchor="middle" class="flow" fill="#7657b5">F7 · BATCH</text><text x="791" y="852" text-anchor="middle" class="flow-sub">market metadata join</text>
+
+  <!-- F9 Spark to MySQL -->
+  <path d="M892 744 C790 744 790 700 668 700" fill="none" stroke="#7657b5" stroke-width="4" stroke-dasharray="11 8"/>
+  <path d="M668 700 L679 694 L679 706 Z" fill="#7657b5"/>
+  <rect x="698" y="672" width="170" height="43" rx="10" fill="#fff" stroke="#d8cce9"/><text x="783" y="690" text-anchor="middle" class="flow" fill="#7657b5">F9 · BATCH</text><text x="783" y="707" text-anchor="middle" class="flow-sub">scores + features</text>
+
+  <!-- Dashboard -->
+  <g filter="url(#shadow)"><rect x="1670" y="680" width="280" height="180" rx="18" fill="#e9f2ff" stroke="#5791ce" stroke-width="2"/></g>
+  <rect x="1670" y="680" width="10" height="180" rx="5" fill="#3984cf"/>
+  <text x="1697" y="718" class="node-title">Dashboard</text>
+  <text x="1697" y="742" class="node-sub">Python service · Streamlit OPEN</text>
+  <text x="1697" y="778" class="tiny">Ranked list of flagged windows</text>
+  <text x="1697" y="798" class="tiny">and evidence for human review</text>
+  <rect x="1697" y="817" width="93" height="22" rx="11" fill="#cdebe7"/><text x="1743" y="833" text-anchor="middle" class="tag" fill="#176e69">OUTPUT</text>
+
+  <!-- F10 query and F11 UI -->
+  <path d="M660 868 C730 915 755 995 850 995 L1635 995 C1658 995 1647 910 1670 826" fill="none" stroke="#334155" stroke-width="3.5"/>
+  <path d="M1670 826 L1663 837 L1657 834 Z" fill="#334155"/>
+  <rect x="1650" y="935" width="190" height="42" rx="10" fill="#fff" stroke="#cbd5e1"/><text x="1745" y="953" text-anchor="middle" class="flow" fill="#334155">F10 · QUERY</text><text x="1745" y="969" text-anchor="middle" class="flow-sub">flagged_windows + market names</text>
+  <path d="M1950 768 L2075 768" fill="none" stroke="#334155" stroke-width="3.5"/>
+  <path d="M2075 768 L2064 762 L2064 774 Z" fill="#334155"/>
+  <rect x="1963" y="712" width="93" height="40" rx="10" fill="#fff" stroke="#cbd5e1"/><text x="2009" y="729" text-anchor="middle" class="flow" fill="#334155">F11 · UI</text><text x="2009" y="744" text-anchor="middle" class="flow-sub">for review</text>
+  <g filter="url(#shadow)">
+    <rect x="2078" y="702" width="274" height="139" rx="17" fill="#e6f4f3" stroke="#2c8b86" stroke-width="2"/>
+  </g>
+  <text x="2215" y="738" text-anchor="middle" class="node-title" style="font-size:17px">Researchers · Journalists</text>
+  <text x="2215" y="763" text-anchor="middle" class="node-title" style="font-size:17px">Traders</text>
+  <text x="2215" y="795" text-anchor="middle" class="node-sub">Downstream users</text>
+  <text x="2215" y="818" text-anchor="middle" class="tiny">Review flagged markets</text>
+
+  <!-- Operator and F12 -->
+  <g transform="translate(-65 0)">
+    <g filter="url(#shadow)"><rect x="75" y="1000" width="295" height="110" rx="18" fill="#fff" stroke="#9aa9b8" stroke-width="2"/></g>
+    <text x="98" y="1036" class="node-title" style="font-size:18px">Project team</text>
+    <text x="98" y="1061" class="node-sub">Operators</text>
+    <text x="98" y="1086" class="tiny">Start stack; run or schedule Spark</text>
+  </g>
+  <path d="M305 1050 C323 1050 328 1065 360 1065" fill="none" stroke="#94a3b8" stroke-width="2.5"/>
+  <path d="M360 1065 L351 1060 L351 1070 Z" fill="#94a3b8"/>
+  <rect x="325" y="1002" width="205" height="41" rx="9" fill="#fff" stroke="#d7dee7"/><text x="427" y="1019" text-anchor="middle" class="flow" fill="#78899a">F12 · CONTROL</text><text x="427" y="1035" text-anchor="middle" class="flow-sub">docker compose up · submit job</text>
+
+  <!-- Open decisions panel -->
+  <rect x="710" y="1016" width="1235" height="137" rx="18" fill="#fff9ed" stroke="#e1be7f" stroke-width="1.5"/>
+  <text x="735" y="1045" class="open-head" style="font-size:16px">OPEN DESIGN ITEMS</text>
+  <text x="735" y="1073" class="open-copy">1 · Python/Hadoop add to or replace current services?</text>
+  <text x="735" y="1098" class="open-copy">2 · Python: shared container or one per service?</text>
+  <text x="735" y="1123" class="open-copy">3 · Hadoop container topology (shown as one group)</text>
+  <text x="1300" y="1073" class="open-copy">4 · F5 market metadata loader is unassigned</text>
+  <text x="1300" y="1098" class="open-copy">5 · F1 REST polling shown; WebSocket remains OPEN</text>
+  <text x="1300" y="1123" class="open-copy">Also open: final K-means k and Gamma category field</text>
+
+  <!-- Legend -->
+  <rect x="70" y="1200" width="2260" height="245" rx="22" fill="#fff" stroke="#d7e0e9" stroke-width="1.5"/>
+  <text x="98" y="1240" class="boundary-title">LEGEND</text>
+  <text x="98" y="1276" class="tiny" style="font-weight:750">FLOW TYPES</text>
+  <path d="M205 1271 L270 1271" stroke="#087f8c" stroke-width="4"/><path d="M270 1271 L259 1265 L259 1277 Z" fill="#087f8c"/><text x="285" y="1277" class="tiny">Real-time / streaming · F1–F4</text>
+  <path d="M565 1271 L630 1271" stroke="#7657b5" stroke-width="4" stroke-dasharray="10 7"/><path d="M630 1271 L619 1265 L619 1277 Z" fill="#7657b5"/><text x="645" y="1277" class="tiny">Batch · F6–F9</text>
+  <path d="M850 1271 L915 1271" stroke="#c27a19" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/><path d="M915 1271 L904 1265 L904 1277 Z" fill="#c27a19"/><text x="930" y="1277" class="tiny">OPEN · F5</text>
+  <path d="M1090 1271 L1155 1271" stroke="#94a3b8" stroke-width="2.5"/><path d="M1155 1271 L1146 1266 L1146 1276 Z" fill="#94a3b8"/><text x="1170" y="1277" class="tiny">Operator control · F12</text>
+  <path d="M1410 1271 L1475 1271" stroke="#334155" stroke-width="3.5"/><path d="M1475 1271 L1464 1265 L1464 1277 Z" fill="#334155"/><text x="1490" y="1277" class="tiny">Query / UI · F10–F11</text>
+  <text x="98" y="1321" class="tiny" style="font-weight:750">COMPONENT COLOURS</text>
+  <rect x="265" y="1305" width="22" height="22" rx="5" fill="#e6f4f3" stroke="#2c8b86"/><text x="297" y="1322" class="tiny">External parties</text>
+  <rect x="445" y="1305" width="22" height="22" rx="5" fill="#e9f2ff" stroke="#5791ce"/><text x="477" y="1322" class="tiny">Python services</text>
+  <rect x="635" y="1305" width="22" height="22" rx="5" fill="#e9f6ef" stroke="#4b9d76"/><text x="667" y="1322" class="tiny">Data stores</text>
+  <rect x="795" y="1305" width="22" height="22" rx="5" fill="#f4effb" stroke="#8a70b6"/><text x="827" y="1322" class="tiny">Hadoop / Spark</text>
+  <text x="98" y="1370" class="tiny" style="font-weight:750">DATA TAGS</text>
+  <rect x="190" y="1352" width="115" height="23" rx="11" fill="#d8eee2"/><text x="247" y="1368" text-anchor="middle" class="tag" fill="#216b4b">STRUCTURED</text>
+  <rect x="320" y="1352" width="143" height="23" rx="11" fill="#d8eee2"/><text x="391" y="1368" text-anchor="middle" class="tag" fill="#216b4b">STRUCTURED · NoSQL</text>
+  <rect x="478" y="1352" width="145" height="23" rx="11" fill="#f3eafa"/><text x="550" y="1368" text-anchor="middle" class="tag" fill="#68449b">UNSTRUCTURED</text>
+  <text x="700" y="1369" class="tiny">All flagged windows are for human review; scores indicate statistical unusualness only.</text>
+  <text x="2285" y="1421" text-anchor="end" class="tiny">* Python service count and deployment topology remain open.</text>
+</svg>

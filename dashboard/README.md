@@ -4,7 +4,7 @@
 **Role in pipeline:** reads the `flagged_windows` table from MySQL and renders it for review; also owns end-to-end integration testing across the whole pipeline.
 
 ## Status
-Not yet implemented (Phase 1 scaffold).
+Implementing (Phase 1 scaffold & mock integration).
 
 ## Scope
 - Simple stack (Streamlit or Flask) — doesn't need to be production-polished

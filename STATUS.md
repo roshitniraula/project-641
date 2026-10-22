@@ -37,6 +37,7 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-10-22 | `ingestion/file-loader` | Roshit | checkout | `producer.py` becomes the file loader: puller files and the market registry → Kafka, files moved to `processed/` for replay. Verified with live data: 8,278 trades, 10 snapshots, 10 markets |
 | 2026-10-22 | `streaming/cassandra-mysql-sink` | Roshit | checkout | `consumer.py` writes trades and snapshots to Cassandra and markets (with rules text and live odds) to MySQL; at-least-once, idempotent. Verified: 8,278 trades, 10 snapshots, 10 markets; replay left counts unchanged |
 | 2026-10-22 | `spark/cassandra-source` | Roshit | checkout | Scorer reads trades from Cassandra and markets from MySQL (default), writes `features` JSON; `--source files` kept for no-Docker runs. Both sources identical on live data: 768 windows, 28 flagged |
+| 2026-10-22 | `dashboard/pipeline-view` | Roshit | checkout | Dashboard tabs for flagged windows (with features and rules), pipeline counts per stage, live Cassandra trades, and markets with rules text; framing copy fixed. Full stack verified live: preflight passes, ~1.7 GB RAM |
 
 ## Next up
 

@@ -1,20 +1,33 @@
 # dashboard
 
 **Owner:** Kevin
-**Role in pipeline:** reads the `flagged_windows` table from MySQL and renders it for review; also owns end-to-end integration testing across the whole pipeline.
+**Role in pipeline:** reads the pipeline's stores and renders them for review; also owns end-to-end integration testing across the whole pipeline.
 
 ## Status
-Implementing (Phase 1 scaffold & mock integration).
+Implemented (Phase 1). Kevin's Streamlit app (PR #4) is extended with tabs that show every stage of the pipeline.
 
-## Scope
-- Simple stack (Streamlit or Flask) — doesn't need to be production-polished
-- Connect to MySQL, read `flagged_windows`
-- Table/list view: market name, window time, anomaly score, sorted by score
-- End-to-end test: confirm a message published by the Kafka producer eventually shows up as a flagged row here
-- Own the validation write-up (spot-checks, face-validity check) — see [`spark-jobs/README.md`](../spark-jobs/README.md)
+| Tab | Reads | Shows |
+|---|---|---|
+| Flagged windows | MySQL `flagged_windows` ⋈ `markets` | Flags ranked by score (slider threshold, default 2.0). For a chosen flag: its model features and the market's rules text |
+| Pipeline | puller files, Kafka, Cassandra, MySQL | One count per stage in data-flow order, plus per-market row counts and newest timestamps from Cassandra |
+| Live trades | Cassandra `trades_by_market` | The newest 50 trades for a chosen market, for tracing a flag back to raw trades |
+| Markets & rules | MySQL `markets` | Structured metadata next to each market's free-text rules (the unstructured data) |
+
+Each tab works on its own: if Kafka or Cassandra isn't reachable (e.g. the no-Docker local demo), that tab shows a warning and the rest still render.
+
+Copy follows the project framing: a flag is "worth a closer look", never evidence of manipulation.
+
+## Run
+
+In Docker (the `dashboard` service starts with `docker compose up -d`): open http://localhost:8501.
+
+Without Docker (reads `MYSQL_*`, `CASSANDRA_*`, `KAFKA_*`, `DATA_DIR`, defaulting to localhost):
+```
+python -m pip install -r dashboard/requirements.txt
+streamlit run dashboard/app.py
+```
 
 ## Verify locally
-
-No runnable dashboard exists yet. When implementation lands, document its exact launch command and port here. Verification should include an empty-state check and a seeded `flagged_windows` row; the end-to-end pipeline check remains a separate integration milestone.
-
-See [`docs/proposal/build-plan.docx`](../docs/proposal/build-plan.docx) for full task breakdown and reading list.
+- **Empty state:** with an empty `flagged_windows`, the Flagged windows tab shows "No flagged windows found…".
+- **Seeded rows:** load `dashboard/mock_seed.sql` (after `sql/01_markets.sql` and `sql/02_flagged_windows.sql`); both demo rows appear.
+- **End to end:** with the full stack up and the scorer run, every Pipeline count is non-zero. Pick a flagged window, then open Live trades for that market and find trades in the window's 15 minutes.

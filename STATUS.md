@@ -28,6 +28,7 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-10-22 | `sql/initial-schema` (PR #5) | Roshit | approved | Approved for merge 3:45 pm; integration fixes follow in `sql/integration-fixes` |
 | 2026-10-22 | `kafka/initial-setup` | Roshit | approved | Approved to open a PR and merge, 3:45 pm; fixes follow in `infra/compose-services`, `ingestion/file-loader`, `streaming/cassandra-mysql-sink` |
 | 2026-10-22 | `docs/status-and-workflow` | Roshit | checkout | Add STATUS.md and workflow rules to README/AGENTS |
+| 2026-10-22 | `sql/integration-fixes` | Roshit | checkout | Restore `markets.rules_text` and `flagged_windows.trade_count/volume/z_score_volume` so the dashboard and scorer work with the PR #5 schema; seed and CQL comment fixes |
 
 ## Next up
 

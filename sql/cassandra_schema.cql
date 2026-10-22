@@ -1,5 +1,5 @@
 -- Apply manually (Cassandra has no init mount):
---   docker exec -i <cassandra-container> cqlsh < storage/cassandra_schema.cql
+--   docker compose exec -T cassandra cqlsh < sql/cassandra_schema.cql
 -- Single-node dev: replication_factor 1. Raise it for a real cluster.
 
 CREATE KEYSPACE IF NOT EXISTS polymarket

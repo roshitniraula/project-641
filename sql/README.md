@@ -32,8 +32,8 @@ docker compose exec -T mysql mysql -u app -p polymarket < sql/02_flagged_windows
 ```
 
 ## Tables
-- **`markets`** — `market_id` (PK), `condition_id`, `asset_id` (YES token), `question`, `category`, `tags` (JSON), event id/title, `status`, `resolution_date` (UTC), and `current_odds` / `best_bid` / `best_ask` / `odds_updated_at` (YES-book midpoint, refreshed from valid order-book snapshots).
-- **`flagged_windows`** — `market_id` (FK to `markets`), `window_start` / `window_end` (UTC), `anomaly_score`, `features` (JSON). Unique on `(market_id, window_start, window_end)`, so a re-run of the Spark job updates rather than duplicates. Written by `spark-jobs/`, read by `dashboard/`. Rows for a market are rejected unless that market already exists in `markets`.
+- **`markets`** — `market_id` (PK), `condition_id`, `asset_id` (YES token), `question`, `category`, `tags` (JSON), event id/title, `status`, `resolution_date` (UTC), and `current_odds` / `best_bid` / `best_ask` / `odds_updated_at` (YES-book midpoint, refreshed from valid order-book snapshots). `rules_text` holds the market's rules / resolution text, the project's unstructured data.
+- **`flagged_windows`** — `market_id` (FK to `markets`), `window_start` / `window_end` (UTC), `anomaly_score`, `trade_count`, `volume`, `z_score_volume` (shown by the dashboard), and `features` (JSON, every model feature for the window). Unique on `(market_id, window_start, window_end)`, so a re-run of the Spark job updates rather than duplicates. Written by `spark-jobs/`, read by `dashboard/`. Rows for a market are rejected unless that market already exists in `markets`.
 - **`trades_by_market` (Cassandra)** — partition key `market_id`, clustered by `traded_at DESC, record_id`, so recent trades per market are a single-partition read. `record_id` is the puller's deterministic hash, so re-inserting the same trade overwrites rather than duplicates.
 - **`snapshots_by_market` (Cassandra)** — one YES-book snapshot per market per cycle, same layout. Not required by the scope above; drop it if the team doesn't want it.
 

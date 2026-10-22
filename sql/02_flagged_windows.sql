@@ -8,7 +8,10 @@ CREATE TABLE IF NOT EXISTS flagged_windows (
   window_start  DATETIME(3)  NOT NULL,   -- UTC
   window_end    DATETIME(3)  NOT NULL,   -- UTC
   anomaly_score DOUBLE       NOT NULL,
-  features      JSON         NULL,       -- e.g. {"trade_count": 42, "volume": 1200.5, "price_move": 0.07}
+  trade_count   INT          NULL,
+  volume        DECIMAL(14,2) NULL,      -- USD notional (price * size)
+  z_score_volume DOUBLE      NULL,       -- log volume z-scored against the market's own baseline
+  features      JSON         NULL,       -- every model feature for the window, e.g. {"z_log_trade_count": 1.8, "largest_trade_share": 0.4}
   created_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_flagged_window (market_id, window_start, window_end),

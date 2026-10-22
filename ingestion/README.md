@@ -16,7 +16,7 @@ Not yet implemented (Phase 1 scaffold).
 No runnable producer exists yet. When implementation lands, document its exact command above this observation step, then run:
 
 ```
-docker exec -it polymarket-kafka kafka-console-consumer.sh \
+docker exec -it polymarket-kafka /opt/kafka/bin/kafka-console-consumer.sh \
   --topic polymarket-trades --from-beginning --bootstrap-server localhost:9092
 ```
 You should see your published messages appear.

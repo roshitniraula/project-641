@@ -57,14 +57,28 @@ Everyone develops inside their own VirtualBox VM (Docker already set up from the
 git clone <repo-url> && cd project-641
 cp .env.example .env          # defaults work fine for local dev
 ./scripts/preflight.sh
-docker compose up -d          # use docker-compose if your VM has the legacy command
-docker compose ps             # wait for all three services to report healthy
+docker compose up -d --build  # use docker-compose if your VM has the legacy command
+./scripts/preflight.sh --running
 ```
 
-Verify each service is reachable:
+`docker compose up -d --build` starts the whole pipeline:
+
+| Service | What it does |
+|---|---|
+| `kafka`, `cassandra`, `mysql` | The stores. MySQL tables come from `sql/*.sql` on first start. |
+| `kafka-init`, `cassandra-init` | One-shot jobs: create the Kafka topics and apply `sql/cassandra_schema.cql`, then exit 0 |
+| `puller` | Polls Polymarket every 30 s into `data/outbox/ready/`. On first start it picks `PULLER_MARKETS` markets. |
+| `loader` | `ingestion/producer.py`: publishes completed puller files to Kafka |
+| `consumer` | `streaming/consumer.py`: Kafka → Cassandra (trades, snapshots) and MySQL (markets) |
+| `dashboard` | Streamlit on http://localhost:8501 |
+| `scorer` | Not started by `up`. Run the batch job with `docker compose run --rm scorer` |
+
+The Python services share one image, [`docker/python/Dockerfile`](docker/python/Dockerfile), with the repo mounted at `/app`. Code edits only need `docker compose restart <service>`; rebuild with `--build` after changing a `requirements.txt`. The stack uses about 2 GB of RAM; Kafka and Cassandra heaps are capped at 512 MB.
+
+Check each store directly:
 ```
-docker exec -it polymarket-kafka kafka-topics.sh --list --bootstrap-server localhost:9092
-docker exec -it polymarket-cassandra cqlsh -e "describe keyspaces"
+docker exec polymarket-kafka /opt/kafka/bin/kafka-topics.sh --list --bootstrap-server localhost:9092
+docker exec polymarket-cassandra cqlsh -k polymarket -e "describe tables"
 docker exec -it polymarket-mysql mysql -u app -p polymarket -e "show tables;"
 ```
 

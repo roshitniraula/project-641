@@ -20,6 +20,10 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-10-22 | Phase 1 target (Oct 28): live Polymarket data end to end, with the pandas scorer as the ML stage. Spark MLlib follows for Phase 2 | Roshit (approved 2026-10-22, 3:45 pm) | Phase 1 needs a working proof of concept, not the full build |
 | 2026-10-22 | Spark runs in its own container (local mode). Hadoop (HDFS + YARN) becomes an opt-in Compose profile for teammates whose VMs have more RAM | Roshit (approved 2026-10-22, 3:45 pm) | A 7 GB VM can't hold Kafka, Cassandra, MySQL and Hadoop together |
 | 2026-10-22 | Workflow: one branch per ticket item, log rows in this file, Roshit reviews every PR before it merges | Roshit (approved 2026-10-22, 3:45 pm) | One review gate and a readable history |
+| 2026-10-22 | Kafka topics: `polymarket-trades`, `polymarket-snapshots`, `polymarket-markets`, 3 partitions each, keyed by `market_id` | Roshit (approved 2026-10-22, 3:45 pm) | Resolves Q6: snapshots get their own topic and the Cassandra `snapshots_by_market` table |
+| 2026-10-22 | Market metadata and rules text reach MySQL through Kafka: the loader publishes `data/metadata/markets.json` to `polymarket-markets`, and the consumer upserts `markets` | Roshit (approved 2026-10-22, 3:45 pm) | Resolves Q5 (who loads metadata). Keeps the one-directional flow API → Kafka → stores |
+| 2026-10-22 | One Python image (`docker/python/Dockerfile`, Python 3.11) runs the puller, loader, consumer, dashboard and scorer as separate Compose services | Roshit (approved 2026-10-22, 3:45 pm) | Phase 1 "Python container" deliverable; resolves Q4 (one image, one service per component) |
+| 2026-10-22 | Hadoop profile (Phase 2) will start from the `bde2020/hadoop-*:2.0.0-hadoop3.2.1-java8` images the class lab uses | Proposed, awaiting Roshit | Answers Q3 by matching the class lab; the images are already on Roshit's VM |
 
 ## Log
 
@@ -29,6 +33,7 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-10-22 | `kafka/initial-setup` | Roshit | approved | Approved to open a PR and merge, 3:45 pm; fixes follow in `infra/compose-services`, `ingestion/file-loader`, `streaming/cassandra-mysql-sink` |
 | 2026-10-22 | `docs/status-and-workflow` | Roshit | checkout | Add STATUS.md and workflow rules to README/AGENTS |
 | 2026-10-22 | `sql/integration-fixes` | Roshit | checkout | Restore `markets.rules_text` and `flagged_windows.trade_count/volume/z_score_volume` so the dashboard and scorer work with the PR #5 schema; seed and CQL comment fixes |
+| 2026-10-22 | `infra/compose-services` | Roshit | checkout | Python image and services (puller, loader, consumer, dashboard, scorer), Kafka topic and Cassandra schema init jobs, Kafka data persistence, 512 MB heaps |
 
 ## Next up
 

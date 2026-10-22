@@ -119,7 +119,7 @@ python -m pip install -r requirements.txt -r dashboard/requirements.txt -r spark
 python scripts/pull_polymarket.py discover --limit 10 --outdir data
 python scripts/pull_polymarket.py backfill --hours 24 --outdir data
 python scripts/pull_polymarket.py collect --interval 30 --cycles 2 --outdir data
-python spark-jobs/score_windows_local.py --data data
+python spark-jobs/score_windows_local.py --source files --data data
 streamlit run dashboard/app.py                                                  # http://localhost:8501
 ```
 

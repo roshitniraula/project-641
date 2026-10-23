@@ -1,0 +1,2513 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Polymarket Anomaly Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-surface: rgba(17, 24, 39, 0.75);
+      --bg-surface-elevated: rgba(30, 41, 59, 0.88);
+      --bg-card: rgba(15, 23, 42, 0.68);
+      --bg-card-hover: rgba(30, 41, 59, 0.88);
+      --bg-glass-sidebar: rgba(13, 19, 33, 0.84);
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-active: rgba(99, 102, 241, 0.5);
+      --border-glass: rgba(255, 255, 255, 0.12);
+      
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      
+      --accent-primary: #6366f1;
+      --accent-cyan: #06b6d4;
+      --accent-emerald: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-rose: #f43f5e;
+      --accent-purple: #a855f7;
+
+      --pill-bg: rgba(255, 255, 255, 0.06);
+      --pill-active-bg: rgba(99, 102, 241, 0.28);
+      --pill-active-text: #e0e7ff;
+      --glow-purple: 0 0 25px rgba(99, 102, 241, 0.25);
+      --glow-rose: 0 0 25px rgba(244, 63, 94, 0.35);
+      
+      --glass-blur: blur(20px);
+    }
+
+    html.light {
+      --bg-base: #f1f5f9;
+      --bg-surface: rgba(255, 255, 255, 0.88);
+      --bg-surface-elevated: rgba(255, 255, 255, 0.95);
+      --bg-card: rgba(255, 255, 255, 0.85);
+      --bg-card-hover: rgba(255, 255, 255, 1);
+      --bg-glass-sidebar: rgba(248, 250, 252, 0.9);
+      --border-subtle: rgba(0, 0, 0, 0.08);
+      --border-active: rgba(99, 102, 241, 0.5);
+      --border-glass: rgba(0, 0, 0, 0.1);
+      
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --text-dim: #94a3b8;
+      
+      --accent-primary: #4f46e5;
+      --accent-cyan: #0891b2;
+      --accent-emerald: #059669;
+      --accent-amber: #d97706;
+      --accent-rose: #e11d48;
+      --accent-purple: #9333ea;
+
+      --pill-bg: rgba(0, 0, 0, 0.05);
+      --pill-active-bg: #4f46e5;
+      --pill-active-text: #ffffff;
+      --glow-purple: 0 4px 16px rgba(79, 70, 229, 0.2);
+      --glow-rose: 0 4px 16px rgba(225, 29, 72, 0.2);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      transition: background-color 0.25s ease, border-color 0.25s ease, color 0.2s ease;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg-base);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      overflow-x: hidden;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* Ambient Background Glow */
+    .ambient-glow {
+      position: fixed;
+      top: -200px;
+      right: -100px;
+      width: 600px;
+      height: 600px;
+      background: radial-gradient(circle, rgba(99, 102, 241, 0.12) 0%, rgba(6, 182, 212, 0.05) 50%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .ambient-glow-bottom {
+      position: fixed;
+      bottom: -200px;
+      left: 100px;
+      width: 500px;
+      height: 500px;
+      background: radial-gradient(circle, rgba(168, 85, 247, 0.08) 0%, rgba(244, 63, 94, 0.04) 50%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Translucent Sidebar Vibrancy */
+    .sidebar {
+      width: 270px;
+      min-width: 270px;
+      height: 100vh;
+      position: sticky;
+      top: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-glass-sidebar);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      border-right: 1px solid var(--border-glass);
+      z-index: 40;
+      padding: 24px 18px;
+    }
+
+    .logo-container {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border-subtle);
+      margin-bottom: 24px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .logo-container:hover .logo-badge {
+      transform: scale(1.05);
+    }
+
+    .logo-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #6366f1 0%, #a855f7 50%, #06b6d4 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 15px rgba(99, 102, 241, 0.4);
+      color: #fff;
+      transition: transform 0.2s;
+    }
+
+    .logo-text h1 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .logo-text span {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--accent-cyan);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .stream-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.2);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent-emerald);
+      margin-bottom: 24px;
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.2s;
+    }
+    .stream-status:hover {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(16, 185, 129, 0.4);
+      transform: translateY(-1px);
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-emerald);
+      box-shadow: 0 0 10px var(--accent-emerald);
+      animation: pulseAnim 2s infinite;
+    }
+
+    @keyframes pulseAnim {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+
+    .nav-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      margin-bottom: 12px;
+      padding-left: 6px;
+    }
+
+    .nav-links {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 24px;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-weight: 500;
+      font-size: 13.5px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      user-select: none;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .nav-item:hover {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-main);
+      transform: translateX(2px);
+    }
+
+    .nav-item.active {
+      background: var(--pill-active-bg);
+      color: var(--pill-active-text);
+      border-color: var(--border-active);
+      font-weight: 600;
+      box-shadow: 0 2px 10px rgba(99, 102, 241, 0.2);
+    }
+
+    .nav-item svg {
+      width: 18px;
+      height: 18px;
+      opacity: 0.85;
+      flex-shrink: 0;
+    }
+
+    .sidebar-filter-box {
+      margin-top: auto;
+      padding: 16px;
+      border-radius: 14px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .sidebar-filter-box label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    .sidebar-filter-box label span.val {
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--accent-rose);
+      font-weight: 700;
+    }
+
+    .slider-input {
+      width: 100%;
+      height: 6px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.12);
+      outline: none;
+      -webkit-appearance: none;
+      cursor: pointer;
+    }
+
+    .slider-input::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--accent-rose);
+      box-shadow: 0 0 10px rgba(244, 63, 94, 0.6);
+      cursor: pointer;
+      border: 2px solid #fff;
+    }
+
+    .btn-sidebar-action {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      width: 100%;
+    }
+    .btn-sidebar-action:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-main);
+      border-color: var(--border-active);
+    }
+
+    /* Main Content Area */
+    .main-wrapper {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      z-index: 10;
+      max-width: calc(100vw - 270px);
+    }
+
+    /* Top Bar */
+    .topbar {
+      height: 68px;
+      position: sticky;
+      top: 0;
+      background: var(--bg-surface);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      border-bottom: 1px solid var(--border-glass);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 32px;
+      z-index: 30;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .topbar-title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .badge-subtle {
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(99, 102, 241, 0.15);
+      color: var(--accent-primary);
+      border: 1px solid rgba(99, 102, 241, 0.25);
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    /* Responsive Segmented Controls */
+    .segmented-control {
+      display: inline-flex;
+      align-items: center;
+      background: var(--pill-bg);
+      padding: 3px;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .segment-btn {
+      padding: 6px 14px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .segment-btn:hover {
+      color: var(--text-main);
+    }
+
+    .segment-btn.active {
+      background: var(--pill-active-bg);
+      color: var(--pill-active-text);
+      font-weight: 600;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    }
+
+    .btn-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      background: var(--pill-bg);
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .btn-icon:hover {
+      border-color: var(--border-active);
+      transform: translateY(-1px);
+    }
+
+    @keyframes spinAnim {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .btn-icon.spinning svg {
+      animation: spinAnim 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .flash-refresh {
+      animation: flashAnim 0.5s ease;
+    }
+    @keyframes flashAnim {
+      0% { opacity: 0.55; filter: brightness(1.15); }
+      100% { opacity: 1; filter: brightness(1); }
+    }
+    .toast-notification {
+      position: fixed;
+      bottom: 24px;
+      right: 28px;
+      background: var(--bg-surface-elevated);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-active);
+      color: var(--text-main);
+      padding: 10px 18px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      opacity: 0;
+      transform: translateY(12px);
+      pointer-events: none;
+      transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+      z-index: 200;
+    }
+    .toast-notification.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Content Body & Tab Views */
+    .content-body {
+      padding: 28px 32px 60px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .tab-view {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      animation: tabFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes tabFadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Framing Banner */
+    .framing-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 18px;
+      border-radius: 12px;
+      background: rgba(99, 102, 241, 0.08);
+      border: 1px solid rgba(99, 102, 241, 0.2);
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .framing-banner strong {
+      color: var(--text-main);
+    }
+
+    /* KPI Metrics Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 20px;
+    }
+
+    .kpi-card {
+      background: var(--bg-card);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 20px 22px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+      transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .kpi-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-active);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18);
+    }
+
+    .kpi-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .kpi-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .kpi-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .kpi-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      margin-bottom: 6px;
+    }
+
+    .kpi-subtitle {
+      font-size: 12px;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Chart Section */
+    .chart-section {
+      background: var(--bg-card);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      border: 1px solid var(--border-subtle);
+      border-radius: 18px;
+      padding: 24px 28px;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+    }
+
+    .chart-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 22px;
+    }
+
+    .chart-title-area h2 {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .chart-title-area p {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .chart-canvas-container {
+      width: 100%;
+      height: 290px;
+      position: relative;
+    }
+
+    .recharts-svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .chart-grid-line {
+      stroke: var(--border-subtle);
+      stroke-dasharray: 4 4;
+      stroke-width: 1;
+    }
+
+    .chart-area-path {
+      fill-opacity: 0.22;
+      transition: all 0.6s ease;
+    }
+
+    .chart-line-path {
+      fill: none;
+      stroke-width: 2.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      filter: drop-shadow(0 4px 10px rgba(99, 102, 241, 0.4));
+      stroke-dasharray: 2000;
+      stroke-dashoffset: 2000;
+      animation: drawLine 1.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes drawLine {
+      to { stroke-dashoffset: 0; }
+    }
+
+    .chart-bar {
+      rx: 4;
+      transition: height 0.4s ease, y 0.4s ease;
+      cursor: pointer;
+    }
+    .chart-bar:hover {
+      opacity: 0.85;
+      filter: brightness(1.2);
+    }
+
+    .chart-dot {
+      fill: #fff;
+      stroke-width: 2.5;
+      cursor: pointer;
+      transition: transform 0.2s, r 0.2s;
+    }
+
+    .chart-dot:hover {
+      r: 6;
+      filter: drop-shadow(0 0 8px currentColor);
+    }
+
+    .chart-tooltip {
+      position: absolute;
+      display: none;
+      background: var(--bg-surface-elevated);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-glass);
+      border-radius: 12px;
+      padding: 12px 16px;
+      font-size: 12px;
+      pointer-events: none;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+      z-index: 50;
+      transform: translate(-50%, -115%);
+      min-width: 200px;
+    }
+
+    .tooltip-time {
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 4px;
+    }
+
+    .tooltip-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      margin: 4px 0;
+    }
+
+    .tooltip-row span.val {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 600;
+    }
+
+    /* Filters Bar */
+    .filters-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+      background: var(--bg-card);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 14px 20px;
+    }
+
+    .filter-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .filter-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .search-input {
+      background: var(--pill-bg);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 7px 14px;
+      color: var(--text-main);
+      font-size: 13px;
+      outline: none;
+      width: 260px;
+    }
+
+    .search-input:focus {
+      border-color: var(--border-active);
+    }
+
+    /* Table Container */
+    .table-container {
+      background: var(--bg-card);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.1);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+
+    th {
+      padding: 14px 20px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      background: rgba(255, 255, 255, 0.02);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    td {
+      padding: 15px 20px;
+      font-size: 13px;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-main);
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    tr:hover td {
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .score-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+      font-size: 12px;
+    }
+
+    .score-critical {
+      background: rgba(244, 63, 94, 0.15);
+      color: var(--accent-rose);
+      border: 1px solid rgba(244, 63, 94, 0.35);
+      box-shadow: var(--glow-rose);
+    }
+
+    .score-high {
+      background: rgba(245, 158, 11, 0.15);
+      color: var(--accent-amber);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+
+    .score-elevated {
+      background: rgba(6, 182, 212, 0.15);
+      color: var(--accent-cyan);
+      border: 1px solid rgba(6, 182, 212, 0.35);
+    }
+
+    .market-col {
+      max-width: 320px;
+    }
+
+    .market-question {
+      font-weight: 600;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 2px;
+    }
+
+    .market-cat {
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .odds-pill {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 600;
+      color: var(--accent-cyan);
+    }
+
+    .btn-inspect {
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      background: rgba(99, 102, 241, 0.15);
+      color: var(--accent-primary);
+      border: 1px solid rgba(99, 102, 241, 0.3);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .btn-inspect:hover {
+      background: var(--accent-primary);
+      color: #fff;
+    }
+
+    /* Timeline Burst Stream Card List */
+    .burst-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .burst-card {
+      background: var(--bg-card);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 20px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+      transition: all 0.2s;
+    }
+    .burst-card:hover {
+      border-color: var(--border-active);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.15);
+    }
+
+    .burst-left {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-width: 55%;
+    }
+
+    .burst-time-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11.5px;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .burst-right {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .burst-metric {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+    }
+    .burst-metric .label {
+      font-size: 11px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      font-weight: 600;
+    }
+    .burst-metric .val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    /* Pipeline Health Telemetry Cards */
+    .health-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+
+    .health-card {
+      background: var(--bg-card);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .health-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .health-card-title {
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-pill-up {
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--accent-emerald);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .health-meta-list {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .health-meta-item {
+      background: var(--pill-bg);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 10px 14px;
+    }
+    .health-meta-item .m-label {
+      font-size: 11px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      font-weight: 600;
+    }
+    .health-meta-item .m-val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      font-weight: 700;
+      margin-top: 2px;
+      color: var(--text-main);
+    }
+
+    /* Modal / Drawer */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 24px;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 680px;
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-glass);
+      border-radius: 20px;
+      padding: 28px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      animation: modalSlide 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes modalSlide {
+      from { opacity: 0; transform: scale(0.95) translateY(10px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 16px;
+    }
+
+    .modal-title h3 {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .modal-close-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 20px;
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+
+    .modal-close-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-main);
+    }
+
+    .rules-box {
+      background: var(--pill-bg);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 16px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--text-muted);
+      margin: 16px 0;
+      max-height: 160px;
+      overflow-y: auto;
+    }
+
+    .feature-chips {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .feature-chip {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      padding: 10px 14px;
+      border-radius: 10px;
+    }
+
+    .feature-chip .label {
+      font-size: 11px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      font-weight: 600;
+    }
+
+    .feature-chip .val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 16px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    /* Category Attribution Progress Bars */
+    .cat-bar-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .cat-bar-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .cat-bar-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+    .cat-bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Responsive */
+    @media (max-width: 1100px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .health-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-glow"></div>
+  <div class="ambient-glow-bottom"></div>
+
+  <!-- Translucent Sidebar Vibrancy -->
+  <aside class="sidebar">
+    <div class="logo-container" id="sidebar-logo-btn" title="Return to Overview">
+      <div class="logo-badge">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path>
+          <path d="M2 12h20"></path>
+        </svg>
+      </div>
+      <div class="logo-text">
+        <h1>POLYMARKET</h1>
+        <span>Anomaly Surveillance</span>
+      </div>
+    </div>
+
+    <!-- Clickable Live Pipeline Status -->
+    <div class="stream-status" id="sidebar-status-btn" title="View Pipeline & Storage Health">
+      <div class="pulse-dot"></div>
+      <span>PIPELINE ACTIVE</span>
+    </div>
+
+    <div class="nav-label">Navigation</div>
+    <nav class="nav-links">
+      <a class="nav-item active" data-tab="overview">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect width="7" height="9" x="3" y="3" rx="1"></rect>
+          <rect width="7" height="5" x="14" y="3" rx="1"></rect>
+          <rect width="7" height="9" x="14" y="12" rx="1"></rect>
+          <rect width="7" height="5" x="3" y="16" rx="1"></rect>
+        </svg>
+        <span>Flagged Windows</span>
+      </a>
+      <a class="nav-item" data-tab="timeline">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+        </svg>
+        <span>Anomaly Timeline</span>
+      </a>
+      <a class="nav-item" data-tab="categories">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 3v18h18"></path>
+          <path d="m19 9-5 5-4-4-3 3"></path>
+        </svg>
+        <span>Feature Attribution</span>
+      </a>
+      <a class="nav-item" data-tab="health">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
+        </svg>
+        <span>Pipeline Health</span>
+      </a>
+    </nav>
+
+    <!-- Sidebar Score Filter -->
+    <div class="sidebar-filter-box">
+      <label>
+        <span>MIN ANOMALY SCORE</span>
+        <span class="val" id="score-display">1.50</span>
+      </label>
+      <input type="range" class="slider-input" id="score-slider" min="0.0" max="5.0" step="0.1" value="1.5" />
+      <div style="display:flex; justify-content:space-between; margin-top:8px; font-size:10px; color:var(--text-dim); font-family:'JetBrains Mono'">
+        <span>0.0</span>
+        <span>1.5</span>
+        <span>3.0</span>
+        <span>5.0</span>
+      </div>
+
+      <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 8px;">
+        <button id="sidebar-reset-btn" class="btn-sidebar-action">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
+          <span>Reset All Filters</span>
+        </button>
+        <button id="sidebar-export-btn" class="btn-sidebar-action">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span>Export CSV</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Viewport -->
+  <main class="main-wrapper">
+    <!-- Topbar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <h2 class="topbar-title">Market Surveillance Dashboard</h2>
+        <span class="badge-subtle">Phase 1 Integration</span>
+      </div>
+
+      <div class="topbar-right">
+        <!-- Time Window Segmented Control -->
+        <div class="segmented-control" id="timeframe-control">
+          <button class="segment-btn active" data-time="all">All Time</button>
+          <button class="segment-btn" data-time="24h">24h</button>
+          <button class="segment-btn" data-time="4h">4h</button>
+          <button class="segment-btn" data-time="1h">1h</button>
+          <button class="segment-btn" data-time="15m">15m</button>
+        </div>
+
+        <!-- Sync Time Indicator -->
+        <div id="sync-indicator" style="font-size:11px; font-family:'JetBrains Mono'; color:var(--text-dim); display:flex; align-items:center; gap:6px; margin-right:4px;">
+          <span style="width:6px; height:6px; border-radius:50%; background:var(--accent-emerald);"></span>
+          <span id="sync-time-text">Updated just now</span>
+        </div>
+
+        <!-- Refresh Button -->
+        <button class="btn-icon" id="btn-refresh" title="Reload Flagged Windows">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path>
+          </svg>
+        </button>
+
+        <!-- Light / Dark Theme Transition Toggle -->
+        <button class="btn-icon" id="theme-toggle" title="Switch Theme">
+          <svg id="theme-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="content-body">
+      <!-- Non-negotiable Framing Notice -->
+      <div class="framing-banner">
+        <div>
+          <strong>Statistical Surveillance Notice:</strong> This dashboard flags <em>statistically unusual</em> volume and frequency windows computed over market-time intervals. It does not make determinations of manipulation.
+        </div>
+        <div style="font-size:11px; font-family:'JetBrains Mono'; opacity:0.8;">CIS 641 Engine</div>
+      </div>
+
+      <!-- VIEW 1: Overview (Flagged Windows) -->
+      <section id="view-overview" class="tab-view active">
+        <!-- KPI Grid -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-header">
+              <span class="kpi-title">Flagged Windows</span>
+              <div class="kpi-icon" style="background:rgba(99, 102, 241, 0.15); color:var(--accent-primary)">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+              </div>
+            </div>
+            <div class="kpi-value" id="kpi-count" style="color:var(--accent-primary)">--</div>
+            <div class="kpi-subtitle">Exceeding anomaly threshold</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-header">
+              <span class="kpi-title">Peak Anomaly Score</span>
+              <div class="kpi-icon" style="background:rgba(244, 63, 94, 0.15); color:var(--accent-rose)">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>
+              </div>
+            </div>
+            <div class="kpi-value" id="kpi-peak" style="color:var(--accent-rose)">--</div>
+            <div class="kpi-subtitle">Cluster distance metric</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-header">
+              <span class="kpi-title">Flagged Volume</span>
+              <div class="kpi-icon" style="background:rgba(6, 182, 212, 0.15); color:var(--accent-cyan)">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+              </div>
+            </div>
+            <div class="kpi-value" id="kpi-volume" style="color:var(--accent-cyan)">--</div>
+            <div class="kpi-subtitle">Aggregate interval volume</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-header">
+              <span class="kpi-title">Mean Volume Z-Score</span>
+              <div class="kpi-icon" style="background:rgba(168, 85, 247, 0.15); color:var(--accent-purple)">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M16 12l-4-4-4 4M12 16V8"></path></svg>
+              </div>
+            </div>
+            <div class="kpi-value" id="kpi-zscore" style="color:var(--accent-purple)">--</div>
+            <div class="kpi-subtitle">Standard deviations from norm</div>
+          </div>
+        </div>
+
+        <!-- Recharts Animated Chart Section -->
+        <div class="chart-section">
+          <div class="chart-header">
+            <div class="chart-title-area">
+              <h2>
+                <span>Anomaly Intensity & Volume Surge Timeline</span>
+                <span class="badge-subtle">Recharts Motion</span>
+              </h2>
+              <p>15-minute aggregated time-windows with dual-axis volume and statistical anomaly scores</p>
+            </div>
+
+            <div class="segmented-control" id="metric-view-control">
+              <button class="segment-btn active" data-metric="composite">Composite View</button>
+              <button class="segment-btn" data-metric="score">Anomaly Score</button>
+              <button class="segment-btn" data-metric="volume">Volume Surge</button>
+            </div>
+          </div>
+
+          <div class="chart-canvas-container" id="chart-container">
+            <svg class="recharts-svg" id="recharts-canvas" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="volumeGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stop-color="#6366f1" stop-opacity="0.45"/>
+                  <stop offset="95%" stop-color="#6366f1" stop-opacity="0.0"/>
+                </linearGradient>
+                <linearGradient id="scoreGradient" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stop-color="#06b6d4"/>
+                  <stop offset="60%" stop-color="#a855f7"/>
+                  <stop offset="100%" stop-color="#f43f5e"/>
+                </linearGradient>
+              </defs>
+              <g id="grid-lines"></g>
+              <path id="chart-area" class="chart-area-path" />
+              <g id="chart-bars"></g>
+              <path id="chart-line" class="chart-line-path" stroke="url(#scoreGradient)" />
+              <g id="chart-dots"></g>
+            </svg>
+
+            <!-- Interactive Floating Tooltip -->
+            <div class="chart-tooltip" id="tooltip">
+              <div class="tooltip-time" id="tt-time">--</div>
+              <div class="tooltip-row">
+                <span style="color:var(--text-muted)">Market:</span>
+                <span class="val" id="tt-market" style="color:var(--text-main); max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">--</span>
+              </div>
+              <div class="tooltip-row">
+                <span style="color:var(--accent-rose)">Anomaly Score:</span>
+                <span class="val" id="tt-score" style="color:var(--accent-rose)">--</span>
+              </div>
+              <div class="tooltip-row">
+                <span style="color:var(--accent-cyan)">Window Volume:</span>
+                <span class="val" id="tt-vol" style="color:var(--accent-cyan)">--</span>
+              </div>
+              <div class="tooltip-row">
+                <span style="color:var(--accent-purple)">Volume Z-Score:</span>
+                <span class="val" id="tt-zscore" style="color:var(--accent-purple)">--</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Segmented Category & Severity Filters Bar -->
+        <div class="filters-bar">
+          <div class="filter-group">
+            <span class="filter-label">Severity</span>
+            <div class="segmented-control" id="severity-control">
+              <button class="segment-btn active" data-severity="all">All Windows</button>
+              <button class="segment-btn" data-severity="elevated">Elevated (≥1.5)</button>
+              <button class="segment-btn" data-severity="high">High (≥2.5)</button>
+              <button class="segment-btn" data-severity="critical">Critical (≥3.5)</button>
+            </div>
+          </div>
+
+          <div class="filter-group">
+            <span class="filter-label">Category</span>
+            <div class="segmented-control" id="category-control">
+              <button class="segment-btn active" data-cat="all">All</button>
+              <button class="segment-btn" data-cat="Economics">Economics</button>
+              <button class="segment-btn" data-cat="Crypto">Crypto</button>
+              <button class="segment-btn" data-cat="Politics">Politics</button>
+            </div>
+          </div>
+
+          <div class="filter-group">
+            <input type="text" class="search-input" id="search-input" placeholder="Search markets or rules..." />
+          </div>
+        </div>
+
+        <!-- Flagged Windows Data Table -->
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Anomaly Score</th>
+                <th>Market Question</th>
+                <th>Category</th>
+                <th>Current Odds</th>
+                <th>Window Interval</th>
+                <th>Trades</th>
+                <th>Volume</th>
+                <th>Z-Score</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="windows-table-body">
+              <!-- Populated via JS -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- VIEW 2: Anomaly Timeline -->
+      <section id="view-timeline" class="tab-view" style="display:none;">
+        <div class="chart-section">
+          <div class="chart-header">
+            <div class="chart-title-area">
+              <h2>
+                <span>Chronological Burst Sequence</span>
+                <span class="badge-subtle">High Resolution</span>
+              </h2>
+              <p>Sequentially ordered market intervals flagged for statistical deviation from baseline</p>
+            </div>
+            <div class="segmented-control">
+              <button class="segment-btn active" id="timeline-sort-btn">Highest Score First</button>
+            </div>
+          </div>
+
+          <div class="burst-grid" id="timeline-burst-container">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: Feature Attribution -->
+      <section id="view-categories" class="tab-view" style="display:none;">
+        <div class="kpi-grid" style="grid-template-columns: repeat(3, 1fr);">
+          <div class="kpi-card">
+            <div class="kpi-header">
+              <span class="kpi-title">Volume Surge Weight</span>
+              <div class="kpi-icon" style="background:rgba(6, 182, 212, 0.15); color:var(--accent-cyan)">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+              </div>
+            </div>
+            <div class="kpi-value" style="color:var(--accent-cyan)">45%</div>
+            <div class="kpi-subtitle">Z-Score standard deviation delta</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-header">
+              <span class="kpi-title">Trade Frequency Surge</span>
+              <div class="kpi-icon" style="background:rgba(99, 102, 241, 0.15); color:var(--accent-primary)">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+              </div>
+            </div>
+            <div class="kpi-value" style="color:var(--accent-primary)">35%</div>
+            <div class="kpi-subtitle">Execution density per 15m window</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-header">
+              <span class="kpi-title">Probability Volatility</span>
+              <div class="kpi-icon" style="background:rgba(168, 85, 247, 0.15); color:var(--accent-purple)">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M16 12l-4-4-4 4M12 16V8"></path></svg>
+              </div>
+            </div>
+            <div class="kpi-value" style="color:var(--accent-purple)">20%</div>
+            <div class="kpi-subtitle">Order book odds rate of change</div>
+          </div>
+        </div>
+
+        <div class="chart-section">
+          <div class="chart-header">
+            <div class="chart-title-area">
+              <h2><span>Category Anomaly Distribution</span></h2>
+              <p>Share of statistically unusual volume aggregated across market classifications</p>
+            </div>
+          </div>
+          <div id="category-bars-container">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: Pipeline Health -->
+      <section id="view-health" class="tab-view" style="display:none;">
+        <div class="health-grid">
+          <div class="health-card">
+            <div class="health-card-header">
+              <div class="health-card-title">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"></rect><rect x="2" y="14" width="20" height="8" rx="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
+                <span>Kafka Ingestion (Producer/Consumer)</span>
+              </div>
+              <span class="status-pill-up"><span class="pulse-dot"></span> LIVE</span>
+            </div>
+            <p style="font-size:12.5px; color:var(--text-muted)">Owner: Slava &bull; Polling Polymarket Gamma API and publishing to stream</p>
+            <div class="health-meta-list">
+              <div class="health-meta-item">
+                <div class="m-label">Active Topic</div>
+                <div class="m-val" style="color:var(--accent-cyan)">polymarket-trades</div>
+              </div>
+              <div class="health-meta-item">
+                <div class="m-label">Throughput</div>
+                <div class="m-val">~240 trades/sec</div>
+              </div>
+              <div class="health-meta-item">
+                <div class="m-label">Partitions</div>
+                <div class="m-val">3 active</div>
+              </div>
+              <div class="health-meta-item">
+                <div class="m-label">Consumer Lag</div>
+                <div class="m-val" style="color:var(--accent-emerald)">0 msgs</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="health-card">
+            <div class="health-card-header">
+              <div class="health-card-title">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+                <span>Cassandra Raw Storage</span>
+              </div>
+              <span class="status-pill-up"><span class="pulse-dot"></span> READY</span>
+            </div>
+            <p style="font-size:12.5px; color:var(--text-muted)">High-throughput time-series store for individual market trades</p>
+            <div class="health-meta-list">
+              <div class="health-meta-item">
+                <div class="m-label">Keyspace</div>
+                <div class="m-val">polymarket</div>
+              </div>
+              <div class="health-meta-item">
+                <div class="m-label">Primary Table</div>
+                <div class="m-val">trades_by_market</div>
+              </div>
+              <div class="health-meta-item">
+                <div class="m-label">Partition Key</div>
+                <div class="m-val">market_id</div>
+              </div>
+              <div class="health-meta-item">
+                <div class="m-label">Clustering Key</div>
+                <div class="m-val">timestamp DESC</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="health-card">
+            <div class="health-card-header">
+              <div class="health-card-title">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
+                <span>Apache Spark Batch Scoring</span>
+              </div>
+              <span class="status-pill-up"><span class="pulse-dot"></span> OPTIMIZED</span>
+            </div>
+            <p style="font-size:12.5px; color:var(--text-muted)">Owner: Roshit &bull; Window feature computation & K-Means anomaly model</p>
+            <div class="health-meta-list">
+              <div class="health-meta-item">
+                <div class="m-label">Model Architecture</div>
+                <div class="m-val">K-Means (k=4)</div>
+              </div>
+              <div class="health-meta-item">
+                <div class="m-label">Scoring Unit</div>
+                <div class="m-val">15-minute window</div>
+              </div>
+              <div class="health-meta-item">
+                <div class="m-label">Distance Metric</div>
+                <div class="m-val">Centroid Euclidean</div>
+              </div>
+              <div class="health-meta-item">
+                <div class="m-label">Batch Duration</div>
+                <div class="m-val" style="color:var(--accent-emerald)">1.4s</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="health-card">
+            <div class="health-card-header">
+              <div class="health-card-title">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22h14a2 2 0 0 0 2-2V7.5L14.5 2H6a2 2 0 0 0-2 2v4"></path><polyline points="14 2 14 8 20 8"></polyline><path d="M2 15h10"></path><path d="m9 18 3-3-3-3"></path></svg>
+                <span>MySQL Relational Serving Store</span>
+              </div>
+              <span class="status-pill-up"><span class="pulse-dot"></span> CONNECTED</span>
+            </div>
+            <p style="font-size:12.5px; color:var(--text-muted)">Owner: Alvin &bull; Final joined presentation schema for surveillance review</p>
+            <div class="health-meta-list">
+              <div class="health-meta-item">
+                <div class="m-label">Serving Table</div>
+                <div class="m-val">flagged_windows</div>
+              </div>
+              <div class="health-meta-item">
+                <div class="m-label">Metadata Table</div>
+                <div class="m-val">markets</div>
+              </div>
+              <div class="health-meta-item">
+                <div class="m-label">Connection Pool</div>
+                <div class="m-val">SQLAlchemy 2.0</div>
+              </div>
+              <div class="health-meta-item">
+                <div class="m-label">Isolation Level</div>
+                <div class="m-val">REPEATABLE READ</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Market Drill-down & Rules Inspection Modal -->
+  <div class="modal-overlay" id="inspect-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span class="badge-subtle" id="modal-category" style="margin-bottom:6px; display:inline-block;">Category</span>
+          <h3 id="modal-question">Market Title</h3>
+          <p id="modal-window-time" style="font-size:12px; color:var(--text-dim); font-family:'JetBrains Mono'"></p>
+        </div>
+        <button class="modal-close-btn" id="modal-close">&times;</button>
+      </div>
+
+      <div>
+        <label style="font-size:11px; font-weight:700; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.05em;">Polymarket Rules & Resolution Criteria</label>
+        <div class="rules-box" id="modal-rules">
+          Rules criteria text will load here.
+        </div>
+      </div>
+
+      <div class="feature-chips">
+        <div class="feature-chip">
+          <div class="label">Anomaly Score</div>
+          <div class="val" id="modal-score" style="color:var(--accent-rose)">--</div>
+        </div>
+        <div class="feature-chip">
+          <div class="label">Window Volume</div>
+          <div class="val" id="modal-volume" style="color:var(--accent-cyan)">--</div>
+        </div>
+        <div class="feature-chip">
+          <div class="label">Trade Count</div>
+          <div class="val" id="modal-trades" style="color:var(--accent-primary)">--</div>
+        </div>
+        <div class="feature-chip">
+          <div class="label">Volume Z-Score</div>
+          <div class="val" id="modal-zscore" style="color:var(--accent-purple)">--</div>
+        </div>
+        <div class="feature-chip">
+          <div class="label">Current Odds</div>
+          <div class="val" id="modal-odds" style="color:var(--accent-emerald)">--</div>
+        </div>
+        <div class="feature-chip">
+          <div class="label">Resolution Date</div>
+          <div class="val" id="modal-resdate" style="font-size:13px; color:var(--text-muted)">--</div>
+        </div>
+      </div>
+
+      <div style="margin-top:20px; text-align:right;">
+        <button class="btn-inspect" id="modal-done-btn" style="padding:8px 18px;">Close Inspection</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="refresh-toast" class="toast-notification">Flagged windows reloaded from stream</div>
+
+  <script>
+    // Initial Seed Data with timestamps across intervals
+    const SEED_DATA = [
+      {
+        market_id: "mkt-fed-rate-nov",
+        question: "Will the Fed cut rates by >= 50 bps in Nov?",
+        category: "Economics",
+        current_odds: 0.28,
+        resolution_date: "2026-11-05 18:00:00",
+        window_start: "2026-09-28 10:15:00",
+        window_end: "2026-09-28 10:30:00",
+        anomaly_score: 3.82,
+        trade_count: 1420,
+        volume: 89400.00,
+        z_score_volume: 4.12,
+        rules_text: "Resolves YES if the target federal funds rate range is reduced by at least 50 bps at the November FOMC meeting based on the official Federal Reserve press release."
+      },
+      {
+        market_id: "mkt-btc-100k",
+        question: "Will Bitcoin reach $100k before Q4 2026?",
+        category: "Crypto",
+        current_odds: 0.64,
+        resolution_date: "2026-10-01 00:00:00",
+        window_start: "2026-09-28 10:00:00",
+        window_end: "2026-09-28 10:15:00",
+        anomaly_score: 2.45,
+        trade_count: 830,
+        volume: 41200.00,
+        z_score_volume: 2.31,
+        rules_text: "Resolves YES based on CoinGecko volume-weighted spot index exceeding $100,000 before October 1, 2026 UTC midnight."
+      },
+      {
+        market_id: "mkt-sec-chair",
+        question: "Will SEC Chair announce resignation before year-end?",
+        category: "Politics",
+        current_odds: 0.19,
+        resolution_date: "2026-12-31 23:59:59",
+        window_start: "2026-09-28 09:45:00",
+        window_end: "2026-09-28 10:00:00",
+        anomaly_score: 2.89,
+        trade_count: 980,
+        volume: 64500.00,
+        z_score_volume: 3.14,
+        rules_text: "Resolves YES if official statements from the SEC or White House confirm resignation or intention to resign prior to December 31, 2026."
+      },
+      {
+        market_id: "mkt-eth-etf-flow",
+        question: "Will Ethereum spot ETF net weekly inflows exceed $1B in Oct?",
+        category: "Crypto",
+        current_odds: 0.42,
+        resolution_date: "2026-10-31 23:59:59",
+        window_start: "2026-09-28 09:30:00",
+        window_end: "2026-09-28 09:45:00",
+        anomaly_score: 1.84,
+        trade_count: 510,
+        volume: 28900.00,
+        z_score_volume: 1.76,
+        rules_text: "Resolves YES according to Farside Investors daily net aggregated weekly inflow tracking across all approved US spot ETH funds."
+      },
+      {
+        market_id: "mkt-cpi-us",
+        question: "Will US core CPI print > 3.2% in October report?",
+        category: "Economics",
+        current_odds: 0.35,
+        resolution_date: "2026-10-15 12:30:00",
+        window_start: "2026-09-28 08:30:00",
+        window_end: "2026-09-28 08:45:00",
+        anomaly_score: 3.15,
+        trade_count: 1140,
+        volume: 72100.00,
+        z_score_volume: 3.65,
+        rules_text: "Resolves according to the Bureau of Labor Statistics initial release for monthly Core Consumer Price Index year-over-year percentage."
+      },
+      {
+        market_id: "mkt-election-nv",
+        question: "Will Nevada Senate margin be < 1% in final certified results?",
+        category: "Politics",
+        current_odds: 0.51,
+        resolution_date: "2026-11-20 00:00:00",
+        window_start: "2026-09-28 07:15:00",
+        window_end: "2026-09-28 07:30:00",
+        anomaly_score: 2.62,
+        trade_count: 760,
+        volume: 53800.00,
+        z_score_volume: 2.78,
+        rules_text: "Resolves YES if official Secretary of State certified vote differential between top two candidates is strictly less than 1.00%."
+      },
+      {
+        market_id: "mkt-sol-flip-eth",
+        question: "Will Solana market cap surpass Ethereum in 2026?",
+        category: "Crypto",
+        current_odds: 0.14,
+        resolution_date: "2026-12-31 23:59:59",
+        window_start: "2026-09-28 01:30:00",
+        window_end: "2026-09-28 01:45:00",
+        anomaly_score: 2.18,
+        trade_count: 620,
+        volume: 38700.00,
+        z_score_volume: 2.05,
+        rules_text: "Resolves YES if CoinMarketCap circulating market capitalization of SOL exceeds ETH at any recorded 1-minute close before Jan 1, 2027."
+      },
+      {
+        market_id: "mkt-ecb-rate-cut",
+        question: "Will ECB cut deposit facility rate by 25 bps at Oct meeting?",
+        category: "Economics",
+        current_odds: 0.78,
+        resolution_date: "2026-10-17 14:15:00",
+        window_start: "2026-09-27 22:00:00",
+        window_end: "2026-09-27 22:15:00",
+        anomaly_score: 2.74,
+        trade_count: 890,
+        volume: 49200.00,
+        z_score_volume: 2.88,
+        rules_text: "Resolves YES if European Central Bank Governing Council lowers deposit facility rate by exactly 25 basis points."
+      },
+      {
+        market_id: "mkt-oil-geopol",
+        question: "Will Brent Crude settle above $95/barrel before Nov 1?",
+        category: "Economics",
+        current_odds: 0.31,
+        resolution_date: "2026-11-01 17:00:00",
+        window_start: "2026-09-27 16:30:00",
+        window_end: "2026-09-27 16:45:00",
+        anomaly_score: 3.02,
+        trade_count: 1050,
+        volume: 68900.00,
+        z_score_volume: 3.42,
+        rules_text: "Resolves YES based on ICE Brent Crude front-month official daily settlement price exceeding $95.00 before November 1, 2026."
+      },
+      {
+        market_id: "mkt-ai-gpt5",
+        question: "Will next-generation frontier LLM be released publicly by Q4?",
+        category: "Politics",
+        current_odds: 0.47,
+        resolution_date: "2026-10-01 00:00:00",
+        window_start: "2026-09-26 14:00:00",
+        window_end: "2026-09-26 14:15:00",
+        anomaly_score: 1.95,
+        trade_count: 590,
+        volume: 34100.00,
+        z_score_volume: 1.89,
+        rules_text: "Resolves YES if major AI research lab releases successor flagship frontier model for general public access before October 1, 2026."
+      }
+    ];
+
+    let currentDataset = [...SEED_DATA];
+    let minScoreFilter = 1.5;
+    let selectedSeverity = "all";
+    let selectedCategory = "all";
+    let selectedTimeframe = "all";
+    let searchQuery = "";
+    let chartMetric = "composite";
+    let currentTab = "overview";
+
+    const fmtUSD = (v) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(v);
+    const fmtPct = (v) => (v * 100).toFixed(1) + "%";
+
+    // Theme Management
+    const themeToggleBtn = document.getElementById("theme-toggle");
+    let isDark = true;
+    function applyTheme(dark) {
+      isDark = dark;
+      if (dark) {
+        document.documentElement.classList.add("dark");
+        document.documentElement.classList.remove("light");
+      } else {
+        document.documentElement.classList.add("light");
+        document.documentElement.classList.remove("dark");
+      }
+      renderChart();
+    }
+    themeToggleBtn.addEventListener("click", () => applyTheme(!isDark));
+
+    // TAB SWITCHING (Sidebar Navigation)
+    const navItems = document.querySelectorAll(".nav-item");
+    const tabViews = {
+      overview: document.getElementById("view-overview"),
+      timeline: document.getElementById("view-timeline"),
+      categories: document.getElementById("view-categories"),
+      health: document.getElementById("view-health")
+    };
+
+    function switchTab(tabId) {
+      currentTab = tabId;
+      navItems.forEach(item => {
+        if (item.dataset.tab === tabId) {
+          item.classList.add("active");
+        } else {
+          item.classList.remove("active");
+        }
+      });
+
+      Object.entries(tabViews).forEach(([key, el]) => {
+        if (el) {
+          if (key === tabId) {
+            el.style.display = "flex";
+          } else {
+            el.style.display = "none";
+          }
+        }
+      });
+
+      const titleMap = {
+        overview: "Market Surveillance Dashboard",
+        timeline: "Anomaly Timeline & Burst Sequence",
+        categories: "Feature Attribution & Model Analytics",
+        health: "Big Data Pipeline & Infrastructure Health"
+      };
+      const topTitle = document.querySelector(".topbar-title");
+      if (topTitle && titleMap[tabId]) {
+        topTitle.textContent = titleMap[tabId];
+      }
+
+      if (tabId === "timeline") {
+        renderTimelineBurstStream();
+      } else if (tabId === "categories") {
+        renderCategoryAnalytics();
+      } else if (tabId === "overview") {
+        renderChart();
+      }
+
+      notifyStreamlit({ event: "tab_change", tab: tabId });
+      updateFrameHeight();
+    }
+
+    navItems.forEach(item => {
+      item.addEventListener("click", (e) => {
+        e.preventDefault();
+        switchTab(item.dataset.tab);
+      });
+    });
+
+    document.getElementById("sidebar-status-btn").addEventListener("click", () => switchTab("health"));
+    document.getElementById("sidebar-logo-btn").addEventListener("click", () => switchTab("overview"));
+
+    // Reset All Filters
+    document.getElementById("sidebar-reset-btn").addEventListener("click", () => {
+      minScoreFilter = 1.5;
+      scoreSlider.value = 1.5;
+      scoreDisplay.textContent = "1.50";
+      selectedSeverity = "all";
+      selectedCategory = "all";
+      selectedTimeframe = "all";
+      searchQuery = "";
+      searchInput.value = "";
+
+      document.querySelectorAll("#severity-control .segment-btn").forEach(b => b.classList.toggle("active", b.dataset.severity === "all"));
+      document.querySelectorAll("#category-control .segment-btn").forEach(b => b.classList.toggle("active", b.dataset.cat === "all"));
+      document.querySelectorAll("#timeframe-control .segment-btn").forEach(b => b.classList.toggle("active", b.dataset.time === "all"));
+
+      renderDashboard();
+      switchTab("overview");
+    });
+
+    // CSV Export
+    function exportCSV(data) {
+      if (!data || data.length === 0) return;
+      const headers = ["Market ID", "Question", "Category", "Anomaly Score", "Window Start", "Window End", "Trade Count", "Volume", "Z Score Volume"];
+      const rows = data.map(d => [
+        `"${d.market_id}"`,
+        `"${(d.question || '').replace(/"/g, '""')}"`,
+        `"${d.category || ''}"`,
+        d.anomaly_score,
+        `"${d.window_start || ''}"`,
+        `"${d.window_end || ''}"`,
+        d.trade_count,
+        d.volume,
+        d.z_score_volume
+      ]);
+      const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement("a");
+      link.setAttribute("href", encodedUri);
+      link.setAttribute("download", `polymarket_flagged_windows_${Date.now()}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    document.getElementById("sidebar-export-btn").addEventListener("click", () => exportCSV(getFilteredData()));
+
+    // Sidebar Score Slider
+    const scoreSlider = document.getElementById("score-slider");
+    const scoreDisplay = document.getElementById("score-display");
+    scoreSlider.addEventListener("input", (e) => {
+      minScoreFilter = parseFloat(e.target.value);
+      scoreDisplay.textContent = minScoreFilter.toFixed(2);
+      renderDashboard();
+      notifyStreamlit({ event: "filter_change", min_score: minScoreFilter });
+    });
+
+    // Timeframe Segmented Control
+    const timeframeBtns = document.querySelectorAll("#timeframe-control .segment-btn");
+    const timeframeSubtitles = {
+      all: "All time-windows with dual-axis volume and statistical anomaly scores",
+      "24h": "Last 24 hours of 15-minute time-windows with volume surges and anomaly scores",
+      "4h": "Last 4 hours of high-resolution 15-minute windows",
+      "1h": "Recent 1-hour window sequence with active volume spikes",
+      "15m": "Immediate 15-minute anomaly detection interval"
+    };
+
+    timeframeBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        timeframeBtns.forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedTimeframe = btn.dataset.time;
+        const sub = document.querySelector(".chart-title-area p");
+        if (sub && timeframeSubtitles[selectedTimeframe]) {
+          sub.textContent = timeframeSubtitles[selectedTimeframe];
+        }
+        renderDashboard();
+        notifyStreamlit({ event: "timeframe_change", timeframe: selectedTimeframe });
+      });
+    });
+
+    // Severity Segmented Control
+    const severityBtns = document.querySelectorAll("#severity-control .segment-btn");
+    severityBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        severityBtns.forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedSeverity = btn.dataset.severity;
+        renderDashboard();
+      });
+    });
+
+    // Category Segmented Control
+    const catBtns = document.querySelectorAll("#category-control .segment-btn");
+    catBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        catBtns.forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedCategory = btn.dataset.cat;
+        renderDashboard();
+      });
+    });
+
+    // Metric View Segmented Control
+    const metricBtns = document.querySelectorAll("#metric-view-control .segment-btn");
+    metricBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        metricBtns.forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        chartMetric = btn.dataset.metric;
+        renderChart();
+      });
+    });
+
+    // Search Input
+    const searchInput = document.getElementById("search-input");
+    searchInput.addEventListener("input", (e) => {
+      searchQuery = e.target.value.toLowerCase().trim();
+      renderTableOnly();
+    });
+
+    const refreshBtn = document.getElementById("btn-refresh");
+    const syncTimeText = document.getElementById("sync-time-text");
+    const toast = document.getElementById("refresh-toast");
+
+    function showToast(msg) {
+      if (!toast) return;
+      toast.innerHTML = `<span style="color:var(--accent-emerald)">&#10003;</span> ${msg}`;
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 2200);
+    }
+
+    refreshBtn.addEventListener("click", () => {
+      // 1. Spinning icon animation
+      refreshBtn.classList.remove("spinning");
+      void refreshBtn.offsetWidth;
+      refreshBtn.classList.add("spinning");
+
+      // 2. Update visual timestamp
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      if (syncTimeText) {
+        syncTimeText.textContent = `Updated ${timeStr}`;
+      }
+
+      // 3. Briefly flash content area
+      const mainContent = document.querySelector(".content-body");
+      if (mainContent) {
+        mainContent.classList.remove("flash-refresh");
+        void mainContent.offsetWidth;
+        mainContent.classList.add("flash-refresh");
+      }
+
+      // 4. Send timestamped notification to Streamlit parent
+      notifyStreamlit({ event: "refresh_request", timestamp: Date.now() });
+
+      // 5. Re-render charts and tables
+      renderDashboard();
+
+      // 6. Toast alert
+      showToast("Flagged windows reloaded from stream");
+    });
+
+    // Filtering logic
+    function getFilteredData() {
+      return currentDataset.filter(item => {
+        if (item.anomaly_score < minScoreFilter) return false;
+        if (selectedCategory !== "all" && item.category !== selectedCategory) return false;
+        
+        if (selectedSeverity === "elevated" && (item.anomaly_score < 1.5 || item.anomaly_score >= 2.5)) return false;
+        if (selectedSeverity === "high" && (item.anomaly_score < 2.5 || item.anomaly_score >= 3.5)) return false;
+        if (selectedSeverity === "critical" && item.anomaly_score < 3.5) return false;
+
+        // Timeframe Interval Horizon Filtering
+        if (selectedTimeframe !== "all" && currentDataset.length > 0) {
+          const timestamps = currentDataset.map(d => {
+            const str = (d.window_end || d.window_start || "").replace(" ", "T");
+            return new Date(str).getTime();
+          }).filter(t => !isNaN(t));
+
+          if (timestamps.length > 0) {
+            const maxRef = Math.max(...timestamps);
+            const itemTime = new Date((item.window_end || item.window_start || "").replace(" ", "T")).getTime();
+            if (!isNaN(itemTime)) {
+              const diffMinutes = (maxRef - itemTime) / (1000 * 60);
+              if (selectedTimeframe === "15m" && diffMinutes > 15) return false;
+              if (selectedTimeframe === "1h" && diffMinutes > 60) return false;
+              if (selectedTimeframe === "4h" && diffMinutes > 240) return false;
+              if (selectedTimeframe === "24h" && diffMinutes > 1440) return false;
+            }
+          }
+        }
+
+        if (searchQuery) {
+          const matchQ = item.question && item.question.toLowerCase().includes(searchQuery);
+          const matchR = item.rules_text && item.rules_text.toLowerCase().includes(searchQuery);
+          const matchC = item.category && item.category.toLowerCase().includes(searchQuery);
+          if (!matchQ && !matchR && !matchC) return false;
+        }
+
+        return true;
+      });
+    }
+
+    function renderKPIs(data) {
+      const countEl = document.getElementById("kpi-count");
+      const peakEl = document.getElementById("kpi-peak");
+      const volEl = document.getElementById("kpi-volume");
+      const zscoreEl = document.getElementById("kpi-zscore");
+
+      if (data.length === 0) {
+        countEl.textContent = "0";
+        peakEl.textContent = "0.00";
+        volEl.textContent = "$0";
+        zscoreEl.textContent = "0.00";
+        return;
+      }
+
+      countEl.textContent = data.length;
+      const peak = Math.max(...data.map(d => d.anomaly_score));
+      peakEl.textContent = peak.toFixed(2);
+      const totalVol = data.reduce((acc, d) => acc + (Number(d.volume) || 0), 0);
+      volEl.textContent = fmtUSD(totalVol);
+      const meanZ = data.reduce((acc, d) => acc + (Number(d.z_score_volume) || 0), 0) / data.length;
+      zscoreEl.textContent = meanZ.toFixed(2) + "σ";
+    }
+
+    // Chart Rendering
+    function renderChart() {
+      const data = getFilteredData().slice().reverse();
+      const container = document.getElementById("chart-container");
+      const rechartsSvg = document.getElementById("recharts-canvas");
+      const gridG = document.getElementById("grid-lines");
+      const barsG = document.getElementById("chart-bars");
+      const dotsG = document.getElementById("chart-dots");
+      const linePath = document.getElementById("chart-line");
+      const areaPath = document.getElementById("chart-area");
+      const tooltip = document.getElementById("tooltip");
+
+      gridG.innerHTML = "";
+      barsG.innerHTML = "";
+      dotsG.innerHTML = "";
+
+      const width = container.clientWidth || 900;
+      const height = 290;
+      const padLeft = 40;
+      const padRight = 30;
+      const padTop = 20;
+      const padBottom = 35;
+      const chartW = width - padLeft - padRight;
+      const chartH = height - padTop - padBottom;
+
+      for (let i = 0; i <= 4; i++) {
+        const y = padTop + (chartH / 4) * i;
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        line.setAttribute("x1", padLeft);
+        line.setAttribute("y1", y);
+        line.setAttribute("x2", width - padRight);
+        line.setAttribute("y2", y);
+        line.setAttribute("class", "chart-grid-line");
+        gridG.appendChild(line);
+      }
+
+      if (data.length === 0) {
+        linePath.setAttribute("d", "");
+        areaPath.setAttribute("d", "");
+        return;
+      }
+
+      const maxScore = Math.max(5.0, ...data.map(d => d.anomaly_score * 1.15));
+      const maxVol = Math.max(...data.map(d => Number(d.volume) || 1));
+      const stepX = chartW / Math.max(1, data.length - 1);
+
+      const coords = data.map((d, i) => {
+        const x = padLeft + (data.length === 1 ? chartW / 2 : i * stepX);
+        const yScore = padTop + chartH - (d.anomaly_score / maxScore) * chartH;
+        const barH = ((Number(d.volume) || 0) / maxVol) * (chartH * 0.7);
+        const yBar = padTop + chartH - barH;
+        return { x, yScore, yBar, barH, d };
+      });
+
+      if (chartMetric === "composite" || chartMetric === "volume") {
+        coords.forEach((c) => {
+          const barW = Math.max(16, Math.min(36, stepX * 0.5));
+          const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+          rect.setAttribute("x", c.x - barW / 2);
+          rect.setAttribute("y", c.yBar);
+          rect.setAttribute("width", barW);
+          rect.setAttribute("height", c.barH);
+          rect.setAttribute("fill", "url(#volumeGradient)");
+          rect.setAttribute("stroke", "#6366f1");
+          rect.setAttribute("stroke-width", "1");
+          rect.setAttribute("class", "chart-bar");
+
+          rect.addEventListener("mouseenter", (e) => showTooltip(e, c.d, c.x, c.yScore));
+          rect.addEventListener("mouseleave", hideTooltip);
+          barsG.appendChild(rect);
+        });
+      }
+
+      if (chartMetric === "composite" || chartMetric === "score") {
+        let lineD = "";
+        let areaD = "";
+
+        if (coords.length === 1) {
+          lineD = `M ${coords[0].x - 30} ${coords[0].yScore} L ${coords[0].x + 30} ${coords[0].yScore}`;
+          areaD = `M ${coords[0].x - 30} ${padTop + chartH} L ${coords[0].x - 30} ${coords[0].yScore} L ${coords[0].x + 30} ${coords[0].yScore} L ${coords[0].x + 30} ${padTop + chartH} Z`;
+        } else {
+          lineD = `M ${coords[0].x} ${coords[0].yScore}`;
+          areaD = `M ${coords[0].x} ${padTop + chartH} L ${coords[0].x} ${coords[0].yScore}`;
+
+          for (let i = 0; i < coords.length - 1; i++) {
+            const p0 = coords[i];
+            const p1 = coords[i + 1];
+            const cpX1 = p0.x + (p1.x - p0.x) * 0.5;
+            const cpX2 = cpX1;
+            lineD += ` C ${cpX1} ${p0.yScore}, ${cpX2} ${p1.yScore}, ${p1.x} ${p1.yScore}`;
+            areaD += ` C ${cpX1} ${p0.yScore}, ${cpX2} ${p1.yScore}, ${p1.x} ${p1.yScore}`;
+          }
+          areaD += ` L ${coords[coords.length - 1].x} ${padTop + chartH} Z`;
+        }
+
+        linePath.setAttribute("d", lineD);
+        areaPath.setAttribute("d", areaD);
+        areaPath.setAttribute("fill", "url(#volumeGradient)");
+
+        coords.forEach((c) => {
+          const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          circle.setAttribute("cx", c.x);
+          circle.setAttribute("cy", c.yScore);
+          circle.setAttribute("r", "4.5");
+          circle.setAttribute("stroke", c.d.anomaly_score >= 3.5 ? "#f43f5e" : c.d.anomaly_score >= 2.5 ? "#f59e0b" : "#06b6d4");
+          circle.setAttribute("class", "chart-dot");
+
+          circle.addEventListener("mouseenter", (e) => showTooltip(e, c.d, c.x, c.yScore));
+          circle.addEventListener("mouseleave", hideTooltip);
+          circle.addEventListener("click", () => openInspectModal(c.d));
+          dotsG.appendChild(circle);
+        });
+      } else {
+        linePath.setAttribute("d", "");
+        areaPath.setAttribute("d", "");
+      }
+
+      function showTooltip(evt, item, x, y) {
+        tooltip.style.display = "block";
+        tooltip.style.left = x + "px";
+        tooltip.style.top = y + "px";
+        document.getElementById("tt-time").textContent = (item.window_start || "").replace("T", " ");
+        document.getElementById("tt-market").textContent = item.question || item.market_id;
+        document.getElementById("tt-score").textContent = Number(item.anomaly_score).toFixed(2);
+        document.getElementById("tt-vol").textContent = fmtUSD(Number(item.volume) || 0);
+        document.getElementById("tt-zscore").textContent = (Number(item.z_score_volume) || 0).toFixed(2) + "σ";
+      }
+
+      function hideTooltip() {
+        tooltip.style.display = "none";
+      }
+    }
+
+    // Render Table
+    function renderTableOnly() {
+      const data = getFilteredData();
+      const tbody = document.getElementById("windows-table-body");
+      tbody.innerHTML = "";
+
+      if (data.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:36px; color:var(--text-dim);">No flagged windows matching current thresholds and filters.</td></tr>`;
+        return;
+      }
+
+      data.forEach(item => {
+        const tr = document.createElement("tr");
+
+        let scoreClass = "score-elevated";
+        if (item.anomaly_score >= 3.5) scoreClass = "score-critical";
+        else if (item.anomaly_score >= 2.5) scoreClass = "score-high";
+
+        tr.innerHTML = `
+          <td>
+            <span class="score-badge ${scoreClass}">
+              <span style="width:6px; height:6px; border-radius:50%; background:currentColor;"></span>
+              ${Number(item.anomaly_score).toFixed(2)}
+            </span>
+          </td>
+          <td class="market-col">
+            <div class="market-question" title="${item.question}">${item.question}</div>
+            <div class="market-cat">${item.market_id}</div>
+          </td>
+          <td><span class="badge-subtle">${item.category || 'General'}</span></td>
+          <td><span class="odds-pill">${fmtPct(Number(item.current_odds) || 0)}</span></td>
+          <td style="font-family:'JetBrains Mono'; font-size:11.5px; color:var(--text-dim);">
+            ${(item.window_start || '').slice(5, 16)} &rarr; ${(item.window_end || '').slice(11, 16)}
+          </td>
+          <td style="font-family:'JetBrains Mono'">${(item.trade_count || 0).toLocaleString()}</td>
+          <td style="font-family:'JetBrains Mono'; font-weight:600;">${fmtUSD(item.volume || 0)}</td>
+          <td style="font-family:'JetBrains Mono'; color:var(--accent-purple)">+${(Number(item.z_score_volume) || 0).toFixed(2)}σ</td>
+          <td>
+            <button class="btn-inspect" data-id="${item.market_id}">Inspect</button>
+          </td>
+        `;
+
+        tr.querySelector(".btn-inspect").addEventListener("click", () => openInspectModal(item));
+        tbody.appendChild(tr);
+      });
+    }
+
+    // Render Timeline Burst Stream (View 2)
+    function renderTimelineBurstStream() {
+      const container = document.getElementById("timeline-burst-container");
+      const data = getFilteredData().sort((a, b) => b.anomaly_score - a.anomaly_score);
+      container.innerHTML = "";
+
+      if (data.length === 0) {
+        container.innerHTML = `<div style="text-align:center; padding:40px; color:var(--text-dim);">No anomaly bursts recorded matching current threshold.</div>`;
+        return;
+      }
+
+      data.forEach(item => {
+        const card = document.createElement("div");
+        card.className = "burst-card";
+
+        let scoreClass = "score-elevated";
+        let label = "ELEVATED";
+        if (item.anomaly_score >= 3.5) { scoreClass = "score-critical"; label = "CRITICAL OUTLIER"; }
+        else if (item.anomaly_score >= 2.5) { scoreClass = "score-high"; label = "HIGH ANOMALY"; }
+
+        card.innerHTML = `
+          <div class="burst-left">
+            <div class="burst-time-badge">
+              <span class="score-badge ${scoreClass}">${label} &bull; ${Number(item.anomaly_score).toFixed(2)}</span>
+              <span>&bull;</span>
+              <span>${item.window_start} &rarr; ${item.window_end}</span>
+            </div>
+            <h3 style="font-size:15px; font-weight:600; margin-top:4px;">${item.question}</h3>
+            <span style="font-size:12px; color:var(--text-dim);">${item.category} &bull; Current Odds: <strong style="color:var(--accent-cyan); font-family:'JetBrains Mono'">${fmtPct(item.current_odds || 0)}</strong></span>
+          </div>
+          <div class="burst-right">
+            <div class="burst-metric">
+              <span class="label">Window Volume</span>
+              <span class="val" style="color:var(--accent-cyan)">${fmtUSD(item.volume || 0)}</span>
+            </div>
+            <div class="burst-metric">
+              <span class="label">Volume Z-Score</span>
+              <span class="val" style="color:var(--accent-purple)">+${Number(item.z_score_volume).toFixed(2)}σ</span>
+            </div>
+            <button class="btn-inspect">Inspect Market</button>
+          </div>
+        `;
+
+        card.querySelector(".btn-inspect").addEventListener("click", () => openInspectModal(item));
+        container.appendChild(card);
+      });
+    }
+
+    // Render Category Analytics (View 3)
+    function renderCategoryAnalytics() {
+      const container = document.getElementById("category-bars-container");
+      container.innerHTML = "";
+      const data = getFilteredData();
+
+      const catMap = {};
+      data.forEach(d => {
+        const cat = d.category || "General";
+        if (!catMap[cat]) catMap[cat] = { vol: 0, count: 0, maxScore: 0 };
+        catMap[cat].vol += (Number(d.volume) || 0);
+        catMap[cat].count += 1;
+        catMap[cat].maxScore = Math.max(catMap[cat].maxScore, d.anomaly_score);
+      });
+
+      const totalVol = Object.values(catMap).reduce((acc, c) => acc + c.vol, 0) || 1;
+      const palette = ["#6366f1", "#06b6d4", "#f43f5e", "#a855f7", "#10b981"];
+
+      Object.entries(catMap).forEach(([cat, stats], idx) => {
+        const pct = Math.round((stats.vol / totalVol) * 100);
+        const color = palette[idx % palette.length];
+        const row = document.createElement("div");
+        row.className = "cat-bar-row";
+        row.innerHTML = `
+          <div class="cat-bar-header">
+            <span>${cat} (${stats.count} flagged windows)</span>
+            <span style="font-family:'JetBrains Mono'">${fmtUSD(stats.vol)} (${pct}%)</span>
+          </div>
+          <div class="cat-bar-track">
+            <div class="cat-bar-fill" style="width:${pct}%; background:${color};"></div>
+          </div>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    // Modal Inspection Logic
+    const inspectModal = document.getElementById("inspect-modal");
+    const modalClose = document.getElementById("modal-close");
+    const modalDone = document.getElementById("modal-done-btn");
+
+    function openInspectModal(item) {
+      document.getElementById("modal-question").textContent = item.question;
+      document.getElementById("modal-category").textContent = item.category || "General";
+      document.getElementById("modal-window-time").textContent = `Window: ${item.window_start} to ${item.window_end}`;
+      document.getElementById("modal-rules").textContent = item.rules_text || "No specific market resolution text provided.";
+      document.getElementById("modal-score").textContent = Number(item.anomaly_score).toFixed(2);
+      document.getElementById("modal-volume").textContent = fmtUSD(item.volume || 0);
+      document.getElementById("modal-trades").textContent = (item.trade_count || 0).toLocaleString();
+      document.getElementById("modal-zscore").textContent = `+${Number(item.z_score_volume).toFixed(2)}σ`;
+      document.getElementById("modal-odds").textContent = fmtPct(item.current_odds || 0);
+      document.getElementById("modal-resdate").textContent = (item.resolution_date || "--").replace("T", " ");
+      inspectModal.style.display = "flex";
+
+      notifyStreamlit({ event: "market_inspected", market_id: item.market_id });
+    }
+
+    function closeModal() {
+      inspectModal.style.display = "none";
+    }
+
+    modalClose.addEventListener("click", closeModal);
+    modalDone.addEventListener("click", closeModal);
+    inspectModal.addEventListener("click", (e) => {
+      if (e.target === inspectModal) closeModal();
+    });
+
+    // Main Render Function
+    function renderDashboard() {
+      const filtered = getFilteredData();
+      renderKPIs(filtered);
+      renderChart();
+      renderTableOnly();
+      if (currentTab === "timeline") renderTimelineBurstStream();
+      if (currentTab === "categories") renderCategoryAnalytics();
+      updateFrameHeight();
+    }
+
+    window.addEventListener("resize", () => {
+      renderChart();
+      updateFrameHeight();
+    });
+
+    // Streamlit Component Protocol Support
+    function notifyStreamlit(value) {
+      window.parent.postMessage({
+        isStreamlitMessage: true,
+        type: "streamlit:setComponentValue",
+        value: value
+      }, "*");
+    }
+
+    function updateFrameHeight() {
+      const height = Math.max(document.body.scrollHeight, 920);
+      window.parent.postMessage({
+        isStreamlitMessage: true,
+        type: "streamlit:setFrameHeight",
+        height: height
+      }, "*");
+    }
+
+    // Listen for Incoming Data from Streamlit Python Backend
+    window.addEventListener("message", (event) => {
+      if (event.data.type === "streamlit:render") {
+        const args = event.data.args;
+        if (args && args.data && Array.isArray(args.data) && args.data.length > 0) {
+          currentDataset = args.data;
+          if (args.min_score !== undefined) {
+            minScoreFilter = Number(args.min_score);
+            scoreSlider.value = minScoreFilter;
+            scoreDisplay.textContent = minScoreFilter.toFixed(2);
+          }
+          renderDashboard();
+        }
+      }
+    });
+
+    // Initialize Component Handshake
+    window.addEventListener("DOMContentLoaded", () => {
+      window.parent.postMessage({
+        isStreamlitMessage: true,
+        type: "streamlit:componentReady",
+        apiVersion: 1
+      }, "*");
+      renderDashboard();
+      setTimeout(updateFrameHeight, 200);
+    });
+  </script>
+</body>
+</html>

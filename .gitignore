@@ -18,3 +18,4 @@ metastore_db/
 # Editors
 .vscode/
 .idea/
+.venv

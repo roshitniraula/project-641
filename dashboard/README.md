@@ -15,6 +15,12 @@ Implementing (Phase 1 scaffold & mock integration).
 
 ## Verify locally
 
-No runnable dashboard exists yet. When implementation lands, document its exact launch command and port here. Verification should include an empty-state check and a seeded `flagged_windows` row; the end-to-end pipeline check remains a separate integration milestone.
+Run the Streamlit server:
+
+```bash
+streamlit run dashboard/app.py
+```
+
+The app serves the custom UI from `dashboard/dist` via `components.declare_component("polymarket_anomaly_monitor", path=dist_dir)` and connects to the MySQL `flagged_windows` table (with built-in fallback to seeded surveillance test cases when the database container is offline).
 
 See [`docs/proposal/build-plan.docx`](../docs/proposal/build-plan.docx) for full task breakdown and reading list.

@@ -49,7 +49,11 @@ def get_engine():
 
 @st.cache_data(ttl=30)
 def load_flagged_windows_data():
-    """Reads flagged_windows joined with markets from MySQL with fallback seed data."""
+    """Reads flagged_windows joined with markets from MySQL, else the built-in sample rows.
+
+    Returns {"source": "mysql" | "sample", "reason": why the sample is shown (or None), "rows": [...]},
+    so the page can say which one it is showing: sample rows must never pass for live results.
+    """
     try:
         engine = get_engine()
         query = text("""
@@ -73,13 +77,18 @@ def load_flagged_windows_data():
         with engine.connect() as conn:
             df = pd.read_sql(query, conn)
             if not df.empty:
-                return df.to_dict(orient="records")
-    except Exception:
-        # Graceful fallback when MySQL container is offline or empty during dev
-        pass
+                return {"source": "mysql", "reason": None, "rows": df.to_dict(orient="records")}
+        reason = "flagged_windows has no rows yet (run the scorer)"
+    except Exception as e:
+        # MySQL offline, wrong schema or wrong credentials: say which, in place of a silent fallback.
+        # pandas and SQLAlchemy wrap the driver's error (the wrapper's text starts with the SQL), so report the root.
+        root = e
+        while (getattr(root, "orig", None) or root.__cause__) is not None:
+            root = getattr(root, "orig", None) or root.__cause__
+        reason = f"{type(root).__name__}: {str(root).strip().splitlines()[0][:200]}"
 
     # Built-in seed data matching mock_seed.sql + surveillance test cases
-    return [
+    return {"source": "sample", "reason": reason, "rows": [
         {
             "market_id": "mkt-fed-rate-nov",
             "question": "Will the Fed cut rates by >= 50 bps in Nov?",
@@ -220,7 +229,7 @@ def load_flagged_windows_data():
             "z_score_volume": 1.89,
             "rules_text": "Resolves YES if major AI research lab releases successor flagship frontier model for general public access before October 1, 2026."
         }
-    ]
+    ]}
 
 if os.path.exists(dist_dir):
     # Declare bi-directional custom component
@@ -230,10 +239,14 @@ if os.path.exists(dist_dir):
     )
     
     # Fetch backend data from MySQL
-    payload = load_flagged_windows_data()
+    loaded = load_flagged_windows_data()
+    if loaded["source"] == "mysql":
+        st.success(f"Live data: MySQL {DB_HOST}:{DB_PORT}/{DB_NAME}, {len(loaded['rows'])} flagged windows")
+    else:
+        st.warning(f"Sample data, not live results. {loaded['reason']}")
 
     # Render full viewport
-    interaction = polymarket_monitor(data=payload, key="monitor_dashboard")
+    interaction = polymarket_monitor(data=loaded["rows"], key="monitor_dashboard")
 
     # Handle component callbacks
     if interaction and isinstance(interaction, dict):

@@ -100,8 +100,8 @@ mysql -u root -e "CREATE DATABASE IF NOT EXISTS polymarket;
   CREATE USER IF NOT EXISTS 'app'@'localhost' IDENTIFIED BY 'apppass';
   CREATE USER IF NOT EXISTS 'app'@'127.0.0.1' IDENTIFIED BY 'apppass';
   GRANT ALL ON polymarket.* TO 'app'@'localhost'; GRANT ALL ON polymarket.* TO 'app'@'127.0.0.1';"
-mysql -u app -papppass -h 127.0.0.1 polymarket < dashboard/mock_seed.sql      # Kevin's schema, once
-mysql -u app -papppass -h 127.0.0.1 polymarket -e "DELETE FROM flagged_windows WHERE market_id LIKE 'mkt-%'; DELETE FROM markets WHERE market_id LIKE 'mkt-%';"
+mysql -u app -papppass -h 127.0.0.1 polymarket < sql/01_markets.sql           # Alvin's schema, once
+mysql -u app -papppass -h 127.0.0.1 polymarket < sql/02_flagged_windows.sql
 python -m pip install -r requirements.txt -r dashboard/requirements.txt -r spark-jobs/requirements.txt
 python scripts/pull_polymarket.py discover --limit 10 --outdir data
 python scripts/pull_polymarket.py backfill --hours 24 --outdir data

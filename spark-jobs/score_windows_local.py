@@ -133,12 +133,12 @@ def category(tags):
 
 
 def latest_odds(snapshots):
-    """Most recent valid YES midpoint per market. Markets without one get None, not a guess."""
+    """Most recent valid YES snapshot per market. Markets without one get no entry, not a guess."""
     latest = {}
     for s in snapshots:
-        if s["midpoint"] is not None and s["collected_at"] > latest.get(s["market_id"], ("", None))[0]:
-            latest[s["market_id"]] = (s["collected_at"], s["midpoint"])
-    return {m: mid for m, (_, mid) in latest.items()}
+        if s["midpoint"] is not None and s["collected_at"] > latest.get(s["market_id"], {"collected_at": ""})["collected_at"]:
+            latest[s["market_id"]] = s
+    return latest
 
 
 def parse_end_date(value):
@@ -153,39 +153,66 @@ def write_mysql(markets, odds, flagged, scored_ids):
         os.getenv("MYSQL_USER", "app"), os.getenv("MYSQL_PASSWORD", "apppass"),
         os.getenv("MYSQL_HOST", "127.0.0.1"), os.getenv("MYSQL_PORT", "3306"),
         os.getenv("MYSQL_DATABASE", "polymarket"))
-    market_rows = [{
-        "market_id": m["market_id"],
-        "question": (m.get("question") or "")[:255],
-        "category": category(m.get("tags") or []),
-        "resolution_date": parse_end_date(m.get("end_date")),
-        "current_odds": odds.get(m["market_id"]),
-        "rules_text": m.get("description"),
-    } for m in markets.values()]
+    # Columns follow sql/01_markets.sql. The registry's rules text (description)
+    # has no column there yet, so it is not written (see Q5 in Assignments/phase-01.md).
+    market_rows = []
+    for m in markets.values():
+        snap = odds.get(m["market_id"], {})
+        market_rows.append({
+            "market_id": m["market_id"],
+            "condition_id": m["condition_id"],
+            "asset_id": m["asset_id"],
+            "outcome": m.get("outcome") or "Yes",
+            "question": m.get("question"),
+            "slug": m.get("slug"),
+            "category": category(m.get("tags") or []),
+            "tags": json.dumps(m.get("tags") or []),
+            "event_id": m.get("event_id"),
+            "event_title": m.get("event_title"),
+            "status": m.get("status") or "active",
+            "resolution_date": parse_end_date(m.get("end_date")),
+            "current_odds": snap.get("midpoint"),
+            "best_bid": snap.get("best_bid"),
+            "best_ask": snap.get("best_ask"),
+            "odds_updated_at": parse_end_date(snap.get("collected_at")),
+        })
+    # sql/02_flagged_windows.sql keeps per-window features in one JSON column.
     window_rows = [{
         "market_id": r.market_id,
         "window_start": r.window_start.tz_convert(None).to_pydatetime(),
         "window_end": r.window_end.tz_convert(None).to_pydatetime(),
         "anomaly_score": round(float(r.anomaly_score), 3),
-        "trade_count": int(r.trade_count),
-        "volume": round(float(r.volume), 2),
-        "z_score_volume": round(float(r.z_log_volume), 3),
+        "features": json.dumps({
+            "trade_count": int(r.trade_count),
+            "volume": round(float(r.volume), 2),
+            "volume_z": round(float(r.z_log_volume), 3),
+            "unique_wallets": int(r.unique_wallets),
+            "price_volatility": round(float(r.price_volatility), 4),
+            "price_change": round(float(r.abs_price_change), 4),
+            "largest_trade_share": round(float(r.largest_trade_share), 3),
+        }),
     } for r in flagged.itertuples()]
     engine = create_engine(url)
     with engine.begin() as conn:
         conn.execute(text("""
-            INSERT INTO markets (market_id, question, category, resolution_date, current_odds, rules_text)
-            VALUES (:market_id, :question, :category, :resolution_date, :current_odds, :rules_text) AS new
-            ON DUPLICATE KEY UPDATE question = new.question, category = new.category,
-                resolution_date = new.resolution_date, current_odds = new.current_odds,
-                rules_text = new.rules_text"""), market_rows)
+            INSERT INTO markets (market_id, condition_id, asset_id, outcome, question, slug, category, tags,
+                event_id, event_title, status, resolution_date, current_odds, best_bid, best_ask,
+                odds_updated_at)
+            VALUES (:market_id, :condition_id, :asset_id, :outcome, :question, :slug, :category, :tags,
+                :event_id, :event_title, :status, :resolution_date, :current_odds, :best_bid, :best_ask,
+                :odds_updated_at) AS new
+            ON DUPLICATE KEY UPDATE condition_id = new.condition_id, asset_id = new.asset_id,
+                outcome = new.outcome, question = new.question, slug = new.slug, category = new.category,
+                tags = new.tags, event_id = new.event_id, event_title = new.event_title,
+                status = new.status, resolution_date = new.resolution_date,
+                current_odds = new.current_odds, best_bid = new.best_bid, best_ask = new.best_ask,
+                odds_updated_at = new.odds_updated_at"""), market_rows)
         conn.execute(text("DELETE FROM flagged_windows WHERE market_id IN :ids")
                      .bindparams(bindparam("ids", expanding=True)), {"ids": sorted(scored_ids)})
         if window_rows:
             conn.execute(text("""
-                INSERT INTO flagged_windows
-                    (market_id, window_start, window_end, anomaly_score, trade_count, volume, z_score_volume)
-                VALUES (:market_id, :window_start, :window_end, :anomaly_score, :trade_count, :volume,
-                        :z_score_volume)"""), window_rows)
+                INSERT INTO flagged_windows (market_id, window_start, window_end, anomaly_score, features)
+                VALUES (:market_id, :window_start, :window_end, :anomaly_score, :features)"""), window_rows)
 
 
 def main(argv=None):

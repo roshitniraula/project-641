@@ -175,3 +175,9 @@ metadata error. MySQL, and so the whole dashboard, works either way.
 The dashboard lives in its own compose file so this branch doesn't change the shared
 `docker-compose.yml`. When the PR is approved, paste the `dashboard:` service from
 `compose.dashboard.yml` into `docker-compose.yml` and delete the extra file.
+
+## Custom React UI (not wired in)
+
+`dist/index.html` and `package.json` hold an earlier single-page React monitor. `app.py`
+doesn't load it. Its data contract predates `sql/`: it expects `trade_count`, `volume`,
+`z_score_volume` and `rules_text` columns. Update that before adding it back as a page.

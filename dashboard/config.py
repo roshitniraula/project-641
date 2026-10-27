@@ -38,7 +38,7 @@ class Settings:
     cassandra_host: str = field(default_factory=lambda: _env("CASSANDRA_HOST", "cassandra"))
     cassandra_port: int = field(default_factory=lambda: int(_env("CASSANDRA_PORT", "9042")))
     cassandra_keyspace: str = field(default_factory=lambda: _env("CASSANDRA_KEYSPACE", "polymarket"))
-    cassandra_table: str = field(default_factory=lambda: _env("CASSANDRA_TABLE", "trades"))
+    cassandra_table: str = field(default_factory=lambda: _env("CASSANDRA_TABLE", "trades_by_market"))
 
     # --- Kafka (used only for the pipeline health check) ---
     kafka_bootstrap: str = field(default_factory=lambda: _env("KAFKA_BOOTSTRAP", "kafka:9092"))

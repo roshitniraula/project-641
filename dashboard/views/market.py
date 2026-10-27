@@ -79,7 +79,7 @@ wkey = st.selectbox("Window", wkeys, index=widx, format_func=_wlabel)
 st.session_state["selected_window"] = wkey
 win = windows.set_index("window_key").loc[wkey]
 
-st.plotly_chart(charts.market_score_history(mdf, wkey), use_container_width=True)
+st.plotly_chart(charts.market_score_history(mdf, wkey), width="stretch")
 
 left, right = st.columns([3, 2])
 with left:
@@ -91,14 +91,14 @@ with left:
     else:
         st.caption("Each bar is this window's percentile among *all* flagged windows; red bars are in the top 10%. "
                    "Labels show the raw value.")
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 with right:
     st.markdown("**Window details**")
     details = {k: win.get(k) for k in ["window_start", "window_end", "anomaly_score", "cluster_id", "flagged_at"]
                if k in win.index}
     details["market_id"] = market_id
     st.dataframe(pd.DataFrame({"field": list(details), "value": [str(v) for v in details.values()]}),
-                 hide_index=True, use_container_width=True)
+                 hide_index=True, width="stretch")
 
 # --- End-to-end trace (build plan task 4) ---------------------------------------
 st.divider()
@@ -110,7 +110,7 @@ if st.button("Fetch raw trades from Cassandra", icon=":material/manage_search:")
     trades, msg = sources.trades_for_window(settings, market_id, win["window_start"].to_pydatetime(), end_ts)
     (st.success if trades is not None and not trades.empty else st.warning)(msg)
     if trades is not None and not trades.empty:
-        st.dataframe(trades, use_container_width=True, hide_index=True)
+        st.dataframe(trades, width="stretch", hide_index=True)
         if "trade_count" in win.index and pd.notna(win["trade_count"]):
             match = int(win["trade_count"]) == len(trades)
             (st.success if match else st.info)(

@@ -12,8 +12,10 @@ st.title("Pipeline health")
 st.caption("One row per stage of the pipeline. Use this before a demo, and when the overview looks empty.")
 
 
-def badge(ok: bool) -> str:
-    return "🟢 OK" if ok else "🔴 Problem"
+def badge(ok: bool, reachable: bool = True) -> str:
+    if ok:
+        return "🟢 OK"
+    return "🔴 Problem" if reachable else "⚪ Not running"
 
 
 @st.cache_data(ttl=15, show_spinner="Probing Kafka…")
@@ -44,10 +46,10 @@ except Exception as exc:
 
 kp, cp = kafka_probe(), cassandra_probe()
 st.dataframe(pd.DataFrame([
-    {"Stage": "1 · Kafka (ingestion)", "Status": badge(kp.ok), "Detail": kp.summary},
-    {"Stage": "2 · Cassandra (raw trades)", "Status": badge(cp.ok), "Detail": cp.summary},
+    {"Stage": "1 · Kafka (ingestion)", "Status": badge(kp.ok, kp.reachable), "Detail": kp.summary},
+    {"Stage": "2 · Cassandra (raw trades)", "Status": badge(cp.ok, cp.reachable), "Detail": cp.summary},
     {"Stage": "3 · MySQL (Spark results)", "Status": badge(mysql_ok), "Detail": mysql_msg},
-]), hide_index=True, use_container_width=True,
+]), hide_index=True, width="stretch",
     column_config={"Detail": st.column_config.TextColumn(width="large")})
 
 with st.expander("Kafka / Cassandra details"):
@@ -57,7 +59,7 @@ with st.expander("Kafka / Cassandra details"):
 # --- MySQL tables -------------------------------------------------------------------------
 st.subheader("MySQL tables")
 if stats:
-    st.dataframe(pd.DataFrame(stats), hide_index=True, use_container_width=True,
+    st.dataframe(pd.DataFrame(stats), hide_index=True, width="stretch",
                  column_config={"latest": st.column_config.DatetimeColumn("Latest flag / window")})
 else:
     st.caption("No tables yet.")
@@ -75,7 +77,7 @@ if schema:
                  for k in db.MARKET_ALIASES]
     else:
         rows.append({"table": settings.markets_table, "dashboard field": "(table missing)", "real column": ""})
-    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
     unmapped = sorted(set(schema.flagged.real_columns) - set(schema.flagged.columns.values()))
     if unmapped:
         st.caption(f"Columns in `{schema.flagged.table}` the dashboard ignores: {', '.join(unmapped)}")

@@ -21,6 +21,7 @@ class Probe:
     ok: bool
     summary: str
     detail: dict = field(default_factory=dict)
+    reachable: bool = True  # False = service not running / not built yet, not a misconfiguration
 
 
 # ---------------------------------------------------------------------------
@@ -47,7 +48,7 @@ def probe_kafka(settings: Settings, timeout_s: float = 5.0) -> Probe:
             **opts,
         )
     except Exception as exc:  # NoBrokersAvailable, DNS errors ...
-        return Probe(False, f"cannot reach {settings.kafka_bootstrap}: {exc}")
+        return Probe(False, f"cannot reach {settings.kafka_bootstrap}: {exc}", reachable=False)
 
     try:
         topics = sorted(t for t in consumer.topics() if not t.startswith("__"))
@@ -95,7 +96,8 @@ def probe_cassandra(settings: Settings, timeout_s: float = 5.0) -> Probe:
     try:
         cluster, _session = _cassandra_session(settings, timeout_s)
     except Exception as exc:
-        return Probe(False, f"cannot reach {settings.cassandra_host}:{settings.cassandra_port}: {exc}")
+        return Probe(False, f"cannot reach {settings.cassandra_host}:{settings.cassandra_port}: {exc}",
+                     reachable=False)
 
     try:
         ks = cluster.metadata.keyspaces

@@ -125,8 +125,10 @@ def main() -> None:
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     rng = random.Random(args.seed)
+    # sql/01_markets.sql requires condition_id and asset_id; placeholders keep dev- rows insertable.
     market_rows = [{"market_id": m, "question": q, "category": c, "current_odds": o, "description": d,
-                    "end_date": now + timedelta(days=rng.randint(10, 120)), "slug": None}
+                    "end_date": now + timedelta(days=rng.randint(10, 120)), "slug": None,
+                    "condition_id": f"{m}-condition", "asset_id": f"{m}-asset"}
                    for m, q, c, o, d in MARKETS]
     window_rows = make_windows(now, rng)
 

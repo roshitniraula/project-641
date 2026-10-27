@@ -43,7 +43,7 @@ else:
     st.dataframe(
         merged[["question", "window_start", "anomaly_score", "verdict", "news_link", "note", "reviewer", "reviewed_at"]]
         .sort_values("anomaly_score", ascending=False),
-        hide_index=True, use_container_width=True,
+        hide_index=True, width="stretch",
         column_config={
             "question": st.column_config.TextColumn("Market", width="large"),
             "window_start": st.column_config.DatetimeColumn("Window", format="MMM D, HH:mm"),
@@ -100,4 +100,4 @@ else:
     st.success(f"**Caught**: {len(hits)} flagged window(s) near {day}, peak score {hits['anomaly_score'].max():.2f}.")
     st.dataframe(hits[["window_start", "window_end", "anomaly_score"]].sort_values("window_start")
                  if "window_end" in hits.columns else hits[["window_start", "anomaly_score"]],
-                 hide_index=True, use_container_width=True)
+                 hide_index=True, width="stretch")

@@ -86,7 +86,7 @@ Tests (SQLite in memory, no containers needed): `python -m pytest -q`
 | `DATABASE_URL` | – | full SQLAlchemy URL override (e.g. `sqlite:///dev.db`) |
 | `FLAGGED_TABLE` / `MARKETS_TABLE` | `flagged_windows` / `markets` | if Person 2 names them differently |
 | `REVIEWS_TABLE` | `dashboard_reviews` | created automatically by the dashboard |
-| `CASSANDRA_HOST` / `CASSANDRA_KEYSPACE` / `CASSANDRA_TABLE` | `cassandra` / `polymarket` / `trades` | for the trace |
+| `CASSANDRA_HOST` / `CASSANDRA_KEYSPACE` / `CASSANDRA_TABLE` | `cassandra` / `polymarket` / `trades_by_market` | for the trace |
 | `KAFKA_BOOTSTRAP` / `KAFKA_TOPIC` | `kafka:29092` in compose / `polymarket-trades` | see Kafka notes below |
 | `DASH_CACHE_TTL` | `30` | seconds before queries re-run |
 

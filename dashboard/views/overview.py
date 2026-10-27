@@ -14,7 +14,7 @@ from db import FEATURE_LABELS
 schema = state.load_schema_or_stop()
 f = filters.sidebar()
 
-if st.sidebar.button("Refresh data", icon=":material/refresh:", use_container_width=True):
+if st.sidebar.button("Refresh data", icon=":material/refresh:", width="stretch"):
     state.clear_caches()
     st.rerun()
 
@@ -63,7 +63,7 @@ col_cfg = {
 st.subheader("Highest-scoring windows")
 st.caption("Select a row, then open it in the drill-down to see its features and trace it back through the pipeline.")
 event = st.dataframe(
-    df[show], column_config=col_cfg, hide_index=True, use_container_width=True,
+    df[show], column_config=col_cfg, hide_index=True, width="stretch",
     height=420, on_select="rerun", selection_mode="single-row", key="overview_table",
 )
 
@@ -71,27 +71,27 @@ selected = event.selection.rows if event and event.selection else []
 c1, c2, _ = st.columns([1.2, 1, 3])
 if selected:
     row = df.iloc[selected[0]]
-    if c1.button(f"Open drill-down →", type="primary", use_container_width=True):
+    if c1.button(f"Open drill-down →", type="primary", width="stretch"):
         st.session_state["selected_market"] = row["market_id"]
         st.session_state["selected_window"] = row["window_key"]
         st.switch_page("views/market.py")
 else:
-    c1.button("Open drill-down →", disabled=True, use_container_width=True)
+    c1.button("Open drill-down →", disabled=True, width="stretch")
 
 c2.download_button(
     "Download CSV", df[show + ["market_id"]].to_csv(index=False).encode(),
-    file_name="flagged_windows.csv", mime="text/csv", use_container_width=True,
+    file_name="flagged_windows.csv", mime="text/csv", width="stretch",
 )
 
 # --- Charts ---------------------------------------------------------------
 left, right = st.columns([3, 2])
 with left:
     st.subheader("When anomalies happened")
-    st.plotly_chart(charts.timeline(df), use_container_width=True)
+    st.plotly_chart(charts.timeline(df), width="stretch")
 with right:
     st.subheader("Markets flagged most often")
-    st.plotly_chart(charts.top_markets(df), use_container_width=True)
+    st.plotly_chart(charts.top_markets(df), width="stretch")
 
 with st.expander("Score distribution"):
     st.caption("A long right tail is expected: most flagged windows sit just above Spark's threshold.")
-    st.plotly_chart(charts.score_histogram(df), use_container_width=True)
+    st.plotly_chart(charts.score_histogram(df), width="stretch")

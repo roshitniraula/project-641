@@ -21,7 +21,7 @@ services:
       - MYSQL_PASSWORD=${MYSQL_PASSWORD:-apppass}
       - CASSANDRA_HOST=cassandra
       - CASSANDRA_KEYSPACE=${CASSANDRA_KEYSPACE:-polymarket}
-      - CASSANDRA_TABLE=${CASSANDRA_TABLE:-trades}
+      - CASSANDRA_TABLE=${CASSANDRA_TABLE:-trades_by_market}
       # kafka:29092 needs the INTERNAL listener described in dashboard/README.md.
       # With the build plan's original Kafka config, use kafka:9092 (the health
       # check will then explain why it can't read topic metadata).

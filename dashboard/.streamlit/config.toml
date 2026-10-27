@@ -1,0 +1,10 @@
+[server]
+headless = true
+# Reload the page when a .py file changes (works with the bind mount in compose.dashboard.yml).
+runOnSave = true
+
+[browser]
+gatherUsageStats = false
+
+# No [theme] section on purpose: Streamlit then follows the viewer's light/dark
+# system setting. Setting any theme key here pins the app to the light theme.

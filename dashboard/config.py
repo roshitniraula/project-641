@@ -1,0 +1,68 @@
+"""Runtime configuration, read once from environment variables.
+
+Every setting has a default that works inside the team's docker-compose network
+(service names `mysql`, `cassandra`, `kafka`). When running Streamlit directly on
+the VM instead of in a container, export MYSQL_HOST=localhost etc., or put them
+in a `.env` file at the repo root (docker compose reads it automatically).
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from urllib.parse import quote_plus
+
+
+def _env(name: str, default: str) -> str:
+    value = os.getenv(name)
+    return value if value not in (None, "") else default
+
+
+@dataclass(frozen=True)
+class Settings:
+    # --- MySQL (flagged results + market metadata, owned by Person 2 / 3) ---
+    mysql_host: str = field(default_factory=lambda: _env("MYSQL_HOST", "mysql"))
+    mysql_port: int = field(default_factory=lambda: int(_env("MYSQL_PORT", "3306")))
+    mysql_user: str = field(default_factory=lambda: _env("MYSQL_USER", "app"))
+    mysql_password: str = field(default_factory=lambda: _env("MYSQL_PASSWORD", "apppass"))
+    mysql_database: str = field(default_factory=lambda: _env("MYSQL_DATABASE", "polymarket"))
+    # Full SQLAlchemy URL override, e.g. sqlite:///dev.db for offline work/tests.
+    database_url_override: str = field(default_factory=lambda: _env("DATABASE_URL", ""))
+
+    # Table names, in case Person 2 names them differently from the build plan.
+    flagged_table: str = field(default_factory=lambda: _env("FLAGGED_TABLE", "flagged_windows"))
+    markets_table: str = field(default_factory=lambda: _env("MARKETS_TABLE", "markets"))
+    reviews_table: str = field(default_factory=lambda: _env("REVIEWS_TABLE", "dashboard_reviews"))
+
+    # --- Cassandra (raw trades, used only for the end-to-end trace) ---
+    cassandra_host: str = field(default_factory=lambda: _env("CASSANDRA_HOST", "cassandra"))
+    cassandra_port: int = field(default_factory=lambda: int(_env("CASSANDRA_PORT", "9042")))
+    cassandra_keyspace: str = field(default_factory=lambda: _env("CASSANDRA_KEYSPACE", "polymarket"))
+    cassandra_table: str = field(default_factory=lambda: _env("CASSANDRA_TABLE", "trades"))
+
+    # --- Kafka (used only for the pipeline health check) ---
+    kafka_bootstrap: str = field(default_factory=lambda: _env("KAFKA_BOOTSTRAP", "kafka:9092"))
+    kafka_topic: str = field(default_factory=lambda: _env("KAFKA_TOPIC", "polymarket-trades"))
+
+    # --- Dashboard behaviour ---
+    cache_ttl_seconds: int = field(default_factory=lambda: int(_env("DASH_CACHE_TTL", "30")))
+    max_rows: int = field(default_factory=lambda: int(_env("DASH_MAX_ROWS", "20000")))
+
+    @property
+    def database_url(self) -> str:
+        if self.database_url_override:
+            return self.database_url_override
+        return (
+            f"mysql+pymysql://{quote_plus(self.mysql_user)}:{quote_plus(self.mysql_password)}"
+            f"@{self.mysql_host}:{self.mysql_port}/{self.mysql_database}?charset=utf8mb4"
+        )
+
+    @property
+    def database_label(self) -> str:
+        """Connection description that is safe to show on screen (no password)."""
+        if self.database_url_override:
+            return self.database_url_override.split("@")[-1]
+        return f"{self.mysql_user}@{self.mysql_host}:{self.mysql_port}/{self.mysql_database}"
+
+
+settings = Settings()

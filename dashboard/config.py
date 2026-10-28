@@ -18,6 +18,12 @@ def _env(name: str, default: str) -> str:
     return value if value not in (None, "") else default
 
 
+def _env_any(names: tuple[str, ...], default: str) -> str:
+    """First of several env var names that is set. The team .env and docker-compose.yml
+    use KAFKA_BOOTSTRAP_SERVERS / KAFKA_TOPIC_TRADES; the dashboard's own names still work."""
+    return next((v for v in (os.getenv(n) for n in names) if v not in (None, "")), default)
+
+
 @dataclass(frozen=True)
 class Settings:
     # --- MySQL (flagged results + market metadata, owned by Person 2 / 3) ---
@@ -41,8 +47,11 @@ class Settings:
     cassandra_table: str = field(default_factory=lambda: _env("CASSANDRA_TABLE", "trades_by_market"))
 
     # --- Kafka (used only for the pipeline health check) ---
-    kafka_bootstrap: str = field(default_factory=lambda: _env("KAFKA_BOOTSTRAP", "kafka:9092"))
-    kafka_topic: str = field(default_factory=lambda: _env("KAFKA_TOPIC", "polymarket-trades"))
+    # kafka:29092 is the INTERNAL listener; kafka:9092 advertises localhost, which fails inside a container.
+    kafka_bootstrap: str = field(default_factory=lambda: _env_any(
+        ("KAFKA_BOOTSTRAP", "KAFKA_BOOTSTRAP_SERVERS"), "kafka:29092"))
+    kafka_topic: str = field(default_factory=lambda: _env_any(
+        ("KAFKA_TOPIC", "KAFKA_TOPIC_TRADES"), "polymarket-trades"))
 
     # --- Dashboard behaviour ---
     cache_ttl_seconds: int = field(default_factory=lambda: int(_env("DASH_CACHE_TTL", "30")))

@@ -87,7 +87,7 @@ Tests (SQLite in memory, no containers needed): `python -m pytest -q`
 | `FLAGGED_TABLE` / `MARKETS_TABLE` | `flagged_windows` / `markets` | if Person 2 names them differently |
 | `REVIEWS_TABLE` | `dashboard_reviews` | created automatically by the dashboard |
 | `CASSANDRA_HOST` / `CASSANDRA_KEYSPACE` / `CASSANDRA_TABLE` | `cassandra` / `polymarket` / `trades_by_market` | for the trace |
-| `KAFKA_BOOTSTRAP` / `KAFKA_TOPIC` | `kafka:29092` in compose / `polymarket-trades` | see Kafka notes below |
+| `KAFKA_BOOTSTRAP` / `KAFKA_TOPIC` | `kafka:29092` / `polymarket-trades` | the team names `KAFKA_BOOTSTRAP_SERVERS` / `KAFKA_TOPIC_TRADES` (`.env.example`, `docker-compose.yml`) also work |
 | `DASH_CACHE_TTL` | `30` | seconds before queries re-run |
 
 ---

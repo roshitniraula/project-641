@@ -4,7 +4,7 @@
 **Role in pipeline:** Kafka producer — polls the Polymarket Gamma API and publishes trade/market events to the `polymarket-trades` Kafka topic.
 
 ## Status
-Not yet implemented (Phase 1 scaffold).
+Phase 1 test producer implemented: `producer.py` publishes a test trade message, keyed by `market_id`, to `polymarket-trades`. Real trades will reach Kafka through the file loader `scripts/load_dumps.py` (not built yet; see [`docs/polymarket-data-puller-spec.md`](../docs/polymarket-data-puller-spec.md)).
 
 ## Scope
 - Poll the Gamma API on a schedule (e.g. every 30s)
@@ -13,10 +13,14 @@ Not yet implemented (Phase 1 scaffold).
 
 ## Verify locally
 
-No runnable producer exists yet. When implementation lands, document its exact command above this observation step, then run:
+```
+python -m pip install -r ingestion/requirements.txt
+python ingestion/producer.py --count 1        # add --market-id <id> to use a real market
+```
+Connection settings come from `KAFKA_BOOTSTRAP_SERVERS` and `KAFKA_TOPIC` (see `.env.example`). Then confirm the message arrived:
 
 ```
-docker exec -it polymarket-kafka kafka-console-consumer.sh \
+docker exec -it polymarket-kafka /opt/kafka/bin/kafka-console-consumer.sh \
   --topic polymarket-trades --from-beginning --bootstrap-server localhost:9092
 ```
 You should see your published messages appear.

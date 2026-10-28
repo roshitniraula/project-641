@@ -22,7 +22,7 @@ dashboard/
 ├── views/                 # one file per page
 ├── scripts/seed_dev_data.py
 ├── tests/test_db.py
-├── Dockerfile, compose.dashboard.yml, requirements.txt
+├── requirements.txt
 └── .streamlit/config.toml
 ```
 
@@ -30,16 +30,12 @@ dashboard/
 
 ## Run it on the VM (Docker, recommended)
 
-From the **repo root**, with the team stack defined in `docker-compose.yml`:
+The `dashboard` service in the root `docker-compose.yml` runs this app on the shared Python image. From the **repo root**:
 
 ```bash
-git checkout dashboard            # or dashboard/flagged-table-view (team naming rule)
 cp -n .env.example .env
-
-# Start the team stack plus the dashboard (the second -f adds just our service)
-docker compose -f docker-compose.yml -f dashboard/compose.dashboard.yml up -d --build
-
-docker compose ps                 # polymarket-dashboard should be Up (healthy)
+docker compose up -d --build      # the whole pipeline, dashboard included
+docker compose ps                 # polymarket-dashboard should be Up
 ```
 
 Open **http://localhost:8501** in the VM's browser.
@@ -51,9 +47,8 @@ Then open http://localhost:8501 on the host.
 **No real results yet?** Seed sample data. Only rows whose id starts with `dev-` are touched, and it's safe to re-run:
 
 ```bash
-docker compose -f docker-compose.yml -f dashboard/compose.dashboard.yml \
-  exec dashboard python scripts/seed_dev_data.py
-# later:  ... exec dashboard python scripts/seed_dev_data.py --remove
+docker compose exec dashboard python dashboard/scripts/seed_dev_data.py
+# later:  ... python dashboard/scripts/seed_dev_data.py --remove
 ```
 
 The code folder is bind-mounted into the container, so when you edit a `.py` file on the VM
@@ -125,56 +120,16 @@ Two requests that save a lot of debugging:
 
 ---
 
-## Kafka: two problems the whole team will hit
-
-**1. `bitnami/kafka:3.7` no longer pulls.** Bitnami moved its versioned images to
-`bitnamilegacy/` in late August 2025, so the build plan's image now fails with
-"not found". The smallest fix is changing one line in `docker-compose.yml` (same
-env vars and volume path):
-
-```yaml
-    image: bitnamilegacy/kafka:3.7
-```
-
-Those images no longer receive updates. That's fine for a class project, but
-`apache/kafka` is the long-term option (it needs different env vars).
-
-**2. Other containers can't use `localhost:9092`.** The plan advertises
-`PLAINTEXT://localhost:9092`, which works for scripts run on the VM but breaks any
-*container* (dashboard, a containerised consumer, Spark) that connects to Kafka.
-Inside a container, `localhost` is that container itself. Add an internal listener:
-
-```yaml
-    environment:
-      - KAFKA_CFG_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093,INTERNAL://:29092
-      - KAFKA_CFG_ADVERTISED_LISTENERS=PLAINTEXT://localhost:9092,INTERNAL://kafka:29092
-      - KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT
-      - KAFKA_CFG_INTER_BROKER_LISTENER_NAME=INTERNAL
-      # (keep NODE_ID, PROCESS_ROLES, CONTROLLER_* lines as they are)
-```
-
-Scripts on the VM keep using `localhost:9092`, and containers use `kafka:29092`.
-Until this is merged, the Kafka row on **Pipeline health** will show red with a
-metadata error. MySQL, and so the whole dashboard, works either way.
-
----
-
 ## End-to-end test checklist (task 4)
 
-1. `docker compose ps`: all four containers Up.
+1. `docker compose ps`: kafka, cassandra and mysql healthy; puller, loader, consumer and dashboard Up.
 2. **Pipeline health**: Kafka, Cassandra and MySQL all 🟢.
-3. Person 1 publishes a test message → it appears in `kafka-console-consumer.sh`.
-4. The consumer writes it to Cassandra → `cqlsh -e "SELECT * FROM polymarket.trades LIMIT 5"`.
-5. Person 3 runs the Spark job → **Flagged windows** shows the new row (click *Refresh data*).
-6. Open it in **Market drill-down** → *Fetch raw trades from Cassandra* → the same
+3. The puller writes files and the loader publishes them: `kafka-get-offsets.sh --topic polymarket-trades` grows.
+4. The consumer writes them to Cassandra: `cqlsh -e "SELECT count(*) FROM polymarket.trades_by_market"`.
+5. Run the scorer (`docker compose run --rm scorer`) → **Flagged windows** shows the new rows (click *Refresh data*).
+6. Open one in **Market drill-down** → *Fetch raw trades from Cassandra* → the same
    trades come back, and "Spark counted N … Cassandra returned N ✔ they match".
 7. Screenshot the health page and the matched trace for the Phase 1 demo.
-
-## Merging
-
-The dashboard lives in its own compose file so this branch doesn't change the shared
-`docker-compose.yml`. When the PR is approved, paste the `dashboard:` service from
-`compose.dashboard.yml` into `docker-compose.yml` and delete the extra file.
 
 ## Custom React UI (not wired in)
 

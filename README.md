@@ -30,14 +30,14 @@ Dashboard reads flagged_windows table from MySQL
 
 Full rationale for these choices (why Kafka despite low volume, why K-means over GMM, how anomaly scoring works, validation approach) is in [`docs/proposal/architecture-draft.pdf`](docs/proposal/architecture-draft.pdf). Running Spark on Hadoop was decided later (2026-10-09) and is recorded in [`Assignments/phase-01.md`](Assignments/phase-01.md).
 
-**Collection starts with files.** [`scripts/pull_polymarket.py`](scripts/pull_polymarket.py) polls Polymarket every 30 s. It writes YES-outcome order-book snapshots (CLOB) and new trades (Data API) to completed JSONL files. A file loader, not built yet, will publish those files to Kafka. The design is in [`docs/polymarket-data-puller-spec.md`](docs/polymarket-data-puller-spec.md). How snapshots are used downstream is still open (Q6 in the tracker).
+**Collection starts with files.** [`scripts/pull_polymarket.py`](scripts/pull_polymarket.py) polls Polymarket every 30 s. It writes YES-outcome order-book snapshots (CLOB) and new trades (Data API) to completed JSONL files. The file loader, [`ingestion/producer.py`](ingestion/producer.py), publishes those files to Kafka: trades to `polymarket-trades`, snapshots to `polymarket-snapshots`, and the market registry to `polymarket-markets`. The design is in [`docs/polymarket-data-puller-spec.md`](docs/polymarket-data-puller-spec.md).
 
 ## Repo structure
 
 | Path | Owner | Purpose |
 |---|---|---|
-| [`ingestion/`](ingestion/) | Slava | Kafka producer — polls Gamma API |
-| [`streaming/`](streaming/) | Slava | Kafka consumer — writes to Cassandra |
+| [`ingestion/`](ingestion/) | Slava | File loader: publishes the puller's files and market registry to Kafka |
+| [`streaming/`](streaming/) | Slava | Kafka consumer: writes trades and snapshots to Cassandra, markets to MySQL |
 | [`spark-jobs/`](spark-jobs/) | Roshit | Batch job: feature engineering, K-means, anomaly scoring |
 | [`dashboard/`](dashboard/) | Kevin | Reads `flagged_windows`, renders UI; owns end-to-end integration testing |
 | [`sql/`](sql/) | Alvin | MySQL schema + Cassandra CQL (market metadata, flagged results, raw trades) |
@@ -45,7 +45,8 @@ Full rationale for these choices (why Kafka despite low volume, why K-means over
 | [`Assignments/`](Assignments/) | — | Phase deliverable tracker, business requirements, architecture diagram (SVG) |
 | [`docs/course/`](docs/course/) | — | Course-provided project summary and grading rubrics (Phase 1 & 2) |
 | [`docs/proposal/`](docs/proposal/) | — | Team's own draft architecture and build plan |
-| [`docker-compose.yml`](docker-compose.yml) | — | Kafka + Cassandra + MySQL, the shared local dev stack |
+| [`docker-compose.yml`](docker-compose.yml) | — | The whole pipeline: the three stores, init jobs, and the Python services |
+| [`docker/python/`](docker/python/) | — | The one Python image every Python service runs on |
 
 Each code folder has its own README with ownership, scope, status, and a local verification step. Start there before writing code in that area.
 
@@ -106,7 +107,7 @@ Output goes to `data/`, which is gitignored:
 
 ### Local end-to-end demo (no Docker)
 
-This runs puller files → local scorer → MySQL → Kevin's dashboard on one machine. It stands in for Kafka, Cassandra and Spark until those exist, and needs a local MySQL. On a Mac, use `brew install mysql`; inside the VM, use the Compose `mysql` service.
+This runs puller files → local scorer → MySQL → dashboard on one machine, skipping Kafka and Cassandra. Use it when Docker isn't available. It needs a local MySQL. On a Mac, use `brew install mysql`; inside the VM, use the Compose `mysql` service.
 
 ```
 mysql.server start
@@ -125,9 +126,9 @@ streamlit run dashboard/app.py                                                  
 
 ### Shared local connection contract
 
-Copy `.env.example` and use its variable names in application code instead of repeating connection details. Clients running directly in the VM use `localhost:9092`, `localhost:9042`, and `localhost:3306`. A future service running inside this Compose project must use the service names instead: Kafka is `kafka:29092`, Cassandra is `cassandra:9042`, and MySQL is `mysql:3306`.
+Copy `.env.example` and use its variable names in application code instead of repeating connection details. Clients running directly in the VM use `localhost:9092`, `localhost:9042`, and `localhost:3306`. Services running inside this Compose project use the service names instead: Kafka is `kafka:29092`, Cassandra is `cassandra:9042`, and MySQL is `mysql:3306`.
 
-MySQL `.sql` files run only when its named volume is first initialized. Cassandra `.cql` files remain a manual step, as documented in [`sql/README.md`](sql/README.md). Do not delete volumes just to re-run a schema without coordinating with teammates; `docker compose down -v` removes all local stack data.
+MySQL `.sql` files run only when its named volume is first initialized. The `cassandra-init` job applies `sql/cassandra_schema.cql` on every `up` (it is idempotent); see [`sql/README.md`](sql/README.md). Do not delete volumes just to re-run a schema without coordinating with teammates; `docker compose down -v` removes all local stack data.
 
 ## Teammate handoff checklist
 

@@ -49,7 +49,7 @@ if [ "${1:-}" = '--running' ]; then
   if [ -z "$compose" ]; then
     fail 'Cannot check running services without Docker Compose.'
   else
-    for service in kafka cassandra mysql; do
+    for service in kafka cassandra mysql puller loader consumer dashboard; do
       container_id=$($compose ps -q "$service")
       if [ -z "$container_id" ]; then
         fail "$service is not running."
@@ -59,6 +59,8 @@ if [ "${1:-}" = '--running' ]; then
       health=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container_id")
       if [ "$health" = 'healthy' ]; then
         pass "$service is healthy."
+      elif [ "$health" = 'running' ]; then
+        pass "$service is running (no health check)."
       else
         fail "$service status is $health."
       fi

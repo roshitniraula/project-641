@@ -19,16 +19,24 @@ The Spark job is not implemented yet. A local pandas/numpy prototype of the same
 - No labeled ground-truth dataset exists. Validation is: manual spot-check of top-flagged windows, and a face-validity check against a market with a known news-driven price swing. Do not claim precision/recall.
 - K-means was chosen over Gaussian Mixture for interpretability in the pitch, not because it's strictly better — see [`docs/proposal/architecture-draft.pdf`](../docs/proposal/architecture-draft.pdf) §5 for the full reasoning.
 
-## Local prototype (no Spark, Java or Cassandra)
+## Local prototype (no Spark or Java)
 
-[`score_windows_local.py`](score_windows_local.py) reads the puller's JSONL files in place of Cassandra. It builds 15-minute windows per market and computes the features above. It clusters them with K-means (k=4; the final k is still OPEN) and writes `markets` and `flagged_windows` to MySQL with the dashboard's `MYSQL_*` settings. Use `--dry-run` to print results without writing.
+[`score_windows_local.py`](score_windows_local.py) is the ML stage for Phase 1. It reads trades from Cassandra and markets from MySQL, as the Spark job will. It builds 15-minute windows per market, computes the features above, and clusters them with K-means (k=4; the final k is still OPEN). It then replaces `flagged_windows` for the markets it scored: the dashboard columns (`trade_count`, `volume`, `z_score_volume`) plus every feature and the window's cluster in `features` (JSON). Use `--dry-run` to print results without writing.
 
+In the Docker pipeline (after the consumer has filled Cassandra):
+```
+docker compose run --rm scorer --dry-run
+docker compose run --rm scorer
+```
+
+Without Docker, `--source files` reads the puller's files instead (`outbox/ready/` and `outbox/processed/`) and also upserts `markets`:
 ```
 python -m pip install -r spark-jobs/requirements.txt
 python scripts/pull_polymarket.py backfill --hours 24 --outdir data
-python spark-jobs/score_windows_local.py --data data --dry-run
-python spark-jobs/score_windows_local.py --data data
+python spark-jobs/score_windows_local.py --source files --data data --dry-run
 ```
+
+Both sources give identical results on the same trades (checked 2026-10-22: 768 windows, 28 flagged). Trades are ordered by time, then `record_id`, so row order from either store doesn't change a window's first and last price.
 
 Design choices to carry into the Spark job:
 - **Per-market baselines.** Every activity and price feature is z-scored within its own market, not only volume. Otherwise a market near resolution, which always has jumpy prices, takes most of the flags.

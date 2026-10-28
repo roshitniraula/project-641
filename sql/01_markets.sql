@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS markets (
   best_bid        DECIMAL(10,8) NULL,
   best_ask        DECIMAL(10,8) NULL,
   odds_updated_at DATETIME(3)   NULL,                -- UTC, time of the snapshot behind current_odds
+  rules_text      MEDIUMTEXT    NULL,                -- unstructured: the market's rules / resolution text (Gamma description)
   updated_at      TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (market_id),
   UNIQUE KEY uq_markets_condition (condition_id),

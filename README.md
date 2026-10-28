@@ -57,14 +57,28 @@ Everyone develops inside their own VirtualBox VM (Docker already set up from the
 git clone <repo-url> && cd project-641
 cp .env.example .env          # defaults work fine for local dev
 ./scripts/preflight.sh
-docker compose up -d          # use docker-compose if your VM has the legacy command
-docker compose ps             # wait for all three services to report healthy
+docker compose up -d --build  # use docker-compose if your VM has the legacy command
+./scripts/preflight.sh --running
 ```
 
-Verify each service is reachable:
+`docker compose up -d --build` starts the whole pipeline:
+
+| Service | What it does |
+|---|---|
+| `kafka`, `cassandra`, `mysql` | The stores. MySQL tables come from `sql/*.sql` on first start. |
+| `kafka-init`, `cassandra-init` | One-shot jobs: create the Kafka topics and apply `sql/cassandra_schema.cql`, then exit 0 |
+| `puller` | Polls Polymarket every 30 s into `data/outbox/ready/`. On first start it picks `PULLER_MARKETS` markets. |
+| `loader` | `ingestion/producer.py`: publishes completed puller files to Kafka |
+| `consumer` | `streaming/consumer.py`: Kafka → Cassandra (trades, snapshots) and MySQL (markets) |
+| `dashboard` | Streamlit on http://localhost:8501 |
+| `scorer` | Not started by `up`. Run the batch job with `docker compose run --rm scorer` |
+
+The Python services share one image, [`docker/python/Dockerfile`](docker/python/Dockerfile), with the repo mounted at `/app`. Code edits only need `docker compose restart <service>`; rebuild with `--build` after changing a `requirements.txt`. The stack uses about 2 GB of RAM; Kafka and Cassandra heaps are capped at 512 MB.
+
+Check each store directly:
 ```
-docker exec -it polymarket-kafka kafka-topics.sh --list --bootstrap-server localhost:9092
-docker exec -it polymarket-cassandra cqlsh -e "describe keyspaces"
+docker exec polymarket-kafka /opt/kafka/bin/kafka-topics.sh --list --bootstrap-server localhost:9092
+docker exec polymarket-cassandra cqlsh -k polymarket -e "describe tables"
 docker exec -it polymarket-mysql mysql -u app -p polymarket -e "show tables;"
 ```
 
@@ -100,17 +114,14 @@ mysql -u root -e "CREATE DATABASE IF NOT EXISTS polymarket;
   CREATE USER IF NOT EXISTS 'app'@'localhost' IDENTIFIED BY 'apppass';
   CREATE USER IF NOT EXISTS 'app'@'127.0.0.1' IDENTIFIED BY 'apppass';
   GRANT ALL ON polymarket.* TO 'app'@'localhost'; GRANT ALL ON polymarket.* TO 'app'@'127.0.0.1';"
-mysql -u app -papppass -h 127.0.0.1 polymarket < dashboard/mock_seed.sql      # Kevin's schema, once
-mysql -u app -papppass -h 127.0.0.1 polymarket -e "DELETE FROM flagged_windows WHERE market_id LIKE 'mkt-%'; DELETE FROM markets WHERE market_id LIKE 'mkt-%';"
+cat sql/01_markets.sql sql/02_flagged_windows.sql | mysql -u app -papppass -h 127.0.0.1 polymarket   # schema, once
 python -m pip install -r requirements.txt -r dashboard/requirements.txt -r spark-jobs/requirements.txt
 python scripts/pull_polymarket.py discover --limit 10 --outdir data
 python scripts/pull_polymarket.py backfill --hours 24 --outdir data
 python scripts/pull_polymarket.py collect --interval 30 --cycles 2 --outdir data
-python spark-jobs/score_windows_local.py --data data
+python spark-jobs/score_windows_local.py --source files --data data
 streamlit run dashboard/app.py                                                  # http://localhost:8501
 ```
-
-`dashboard/` exists only on Kevin's `Dashboard` branch until it is merged.
 
 ### Shared local connection contract
 
@@ -120,7 +131,7 @@ MySQL `.sql` files run only when its named volume is first initialized. Cassandr
 
 ## Teammate handoff checklist
 
-1. Read [`AGENTS.md`](AGENTS.md), this README, and the README in the folder you own.
+1. Read [`AGENTS.md`](AGENTS.md), this README, [`STATUS.md`](STATUS.md), and the README in the folder you own.
 2. Copy `.env.example` to `.env`, then run `./scripts/preflight.sh` before starting work.
 3. Review §8 of the architecture draft. Do not silently settle an item still marked OPEN.
 4. Create a branch named `<area>/<short-description>` and keep the PR within one owner area where possible.
@@ -129,21 +140,33 @@ MySQL `.sql` files run only when its named volume is first initialized. Cassandr
 
 Current cross-component contracts are intentionally minimal. Schema owners should land table definitions before downstream owners hard-code columns; producers and consumers should agree on a versioned message example before implementing both sides independently.
 
+## Workflow rules
+
+These apply to everyone, teammates and AI agents alike.
+
+1. **One branch per ticket item**, named `<area>/<short-description>` (e.g. `spark/feature-engineering`, `dashboard/flagged-table-view`). Branch from the latest `main`. Don't stack unrelated changes on one branch.
+2. **Log in [`STATUS.md`](STATUS.md)** at each of these moments. Append a row to its Log table:
+   - when you check out a new branch
+   - when you open its PR
+   - when it merges
+
+   Record any design decision in its Decisions table at the same time.
+3. **Roshit reviews every PR before it merges into `main`.** Don't merge your own PR; ask Roshit for review.
+4. **No AI attribution** lines (e.g. "Co-Authored-By: …", "Generated with …") in commit messages or PR descriptions.
+
 ## Git workflow
 
 - `main` is protected — no direct pushes, PRs only
-- Branch naming: `<area>/<short-description>` (e.g. `spark/feature-engineering`, `dashboard/flagged-table-view`)
 - Open a PR against `main` once your piece works locally against the containers
-- At least one other teammate reviews before merging
-- Pull `main` and re-run `docker-compose up` before starting new work each session
+- Pull `main` and re-run `docker compose up` before starting new work each session
 
 ## Current status
 
-Phase 1 is in progress, due Oct 14. Deliverables and open questions are tracked in [`Assignments/phase-01.md`](Assignments/phase-01.md).
+Phase 1 is in progress, now due Oct 28. Decisions, the change log and the work queue are in [`STATUS.md`](STATUS.md). Deliverables and open questions are tracked in [`Assignments/phase-01.md`](Assignments/phase-01.md).
 
-- **Done:** folder structure, shared `docker-compose.yml`, environment contract, reference docs, a draft architecture diagram (`Assignments/`), and the first data puller (`scripts/pull_polymarket.py`). The puller is verified against the live API.
-- **In progress elsewhere:** a Streamlit dashboard on the `Dashboard` branch, not merged yet.
-- **Not started:** database schema, Kafka producer/consumer, Spark job, and the Python and Hadoop containers. The professor wants those two containers before Kafka/Cassandra are covered in class.
+- **Done:** folder structure, shared `docker-compose.yml`, environment contract, reference docs, a draft architecture diagram (`Assignments/`), the data puller (`scripts/pull_polymarket.py`, verified against the live API), the local scorer prototype, and the Streamlit dashboard (`dashboard/`).
+- **In review:** database schema (PR #5) and a first Kafka producer/consumer (`kafka/initial-setup`).
+- **Next:** wiring live data through Kafka into Cassandra and MySQL, the Python container, then the Spark container. The order is in `STATUS.md` under "Next up".
 
 The original Phase 1 target was all three containers running, a test message moving through Kafka into Cassandra, and a MySQL `markets` table with sample rows. We don't yet know whether the Python and Hadoop containers add to that plan or replace part of it (Q1 in the tracker).
 

@@ -52,9 +52,18 @@ If a task spans multiple folders, treat it as multiple PRs scoped to one folder 
 
 ## Before you change code
 
-1. Read the root `README.md` and the target folder's `README.md`.
+1. Read the root `README.md`, `STATUS.md`, and the target folder's `README.md`.
 2. Check `docs/proposal/architecture-draft.pdf` §8 ("Open Decisions") — several design points (final k for K-means, REST vs WebSocket ingestion, category-field handling) are explicitly marked OPEN and not yet decided by the team. Don't silently resolve an OPEN item; flag it instead.
 3. Check whether `docker-compose.yml` needs a new service or env var for what you're building, rather than assuming out-of-band infrastructure.
+
+## Workflow rules (strict)
+
+Full text in the README's "Workflow rules". In short:
+
+1. **One branch per ticket item**, branched from the latest `main`.
+2. **Update [`STATUS.md`](STATUS.md)**: append a Log row when you check out a new branch, when you open its PR, and when it merges. Add a Decisions row for every design decision you make or that the team settles. Never rewrite earlier rows.
+3. **Never merge into `main` yourself.** Roshit reviews every PR before it merges.
+4. **No AI attribution** in commit messages or PR descriptions (no "Co-Authored-By: …" or "Generated with …" lines).
 
 ## Git workflow
 

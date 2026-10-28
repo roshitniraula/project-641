@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Local prototype of the batch scorer: pandas + numpy, no Spark or Cassandra.
+"""Local prototype of the batch scorer: pandas + numpy, no Spark.
 
-Reads the data puller's files in place of Cassandra, so flagged windows from
-real Polymarket trades can reach MySQL and the dashboard before the full
-pipeline exists. Windowing, features and K-means scoring follow
-spark-jobs/README.md, so porting this to Spark MLlib is mechanical.
+Reads trades from Cassandra (the pipeline's raw trade log) and markets from
+MySQL, or, with --source files, straight from the data puller's files.
+Windowing, features and K-means scoring follow spark-jobs/README.md, so
+porting this to Spark MLlib is mechanical.
 
-    python spark-jobs/score_windows_local.py --data data
+    python spark-jobs/score_windows_local.py                       # Cassandra + MySQL
+    python spark-jobs/score_windows_local.py --source files --data data
 
 Writes with the dashboard's MYSQL_* settings (same defaults as dashboard/app.py):
-    markets          upserted from <data>/metadata/markets.json
+    markets          upserted from <data>/metadata/markets.json (--source files only;
+                     in the pipeline streaming/consumer.py owns this table)
     flagged_windows  replaced for every market this run scores
 """
 
@@ -46,11 +48,51 @@ def load_records(ready_dir, prefix, markets):
     return list(records.values())
 
 
+def mysql_engine():
+    return create_engine("mysql+pymysql://{}:{}@{}:{}/{}".format(
+        os.getenv("MYSQL_USER", "app"), os.getenv("MYSQL_PASSWORD", "apppass"),
+        os.getenv("MYSQL_HOST", "127.0.0.1"), os.getenv("MYSQL_PORT", "3306"),
+        os.getenv("MYSQL_DATABASE", "polymarket")))
+
+
+def load_markets_mysql(engine):
+    """Markets the consumer has stored, keyed like the puller's registry entries."""
+    with engine.connect() as conn:
+        rows = conn.execute(text("SELECT market_id, question FROM markets")).mappings().all()
+    return {r["market_id"]: dict(r) for r in rows}
+
+
+def load_trades_cassandra(markets, start):
+    """Valid trades since `start`, one partition read per market, shaped like the puller's records."""
+    from cassandra.cluster import Cluster  # only needed for this source
+
+    cluster = Cluster([os.getenv("CASSANDRA_HOST", "localhost")], port=int(os.getenv("CASSANDRA_PORT", "9042")))
+    try:
+        session = cluster.connect(os.getenv("CASSANDRA_KEYSPACE", "polymarket"))
+        query = session.prepare(
+            "SELECT market_id, traded_at, record_id, outcome, price, size, proxy_wallet, valid "
+            "FROM trades_by_market WHERE market_id = ? AND traded_at >= ?")
+        since = start.tz_convert(None).to_pydatetime()
+        trades = []
+        for market_id in markets:
+            for r in session.execute(query, (market_id, since)):
+                if r.valid:
+                    trades.append({
+                        "market_id": r.market_id, "record_id": r.record_id, "outcome": r.outcome,
+                        "price": r.price, "size": r.size, "proxy_wallet": r.proxy_wallet,
+                        "source_timestamp_s": int(r.traded_at.replace(tzinfo=UTC).timestamp()),
+                    })
+        return trades
+    finally:
+        cluster.shutdown()
+
+
 def window_features(trades, markets, start, end, minutes):
     """One row per (market, window) in [start, end), including windows with no trades."""
     df = pd.DataFrame(trades)
     df["ts"] = pd.to_datetime(df["source_timestamp_s"].astype("int64"), unit="s", utc=True)
-    df = df[(df["ts"] >= start) & (df["ts"] < end)].sort_values("ts")
+    # record_id breaks ties within a second, so first/last price don't depend on the source's row order.
+    df = df[(df["ts"] >= start) & (df["ts"] < end)].sort_values(["ts", "record_id"])
     df["price"] = df["price"].astype(float)
     df["size"] = df["size"].astype(float)
     df["notional"] = df["price"] * df["size"]
@@ -148,19 +190,19 @@ def parse_end_date(value):
         return None
 
 
-def write_mysql(markets, odds, flagged, scored_ids):
-    url = "mysql+pymysql://{}:{}@{}:{}/{}".format(
-        os.getenv("MYSQL_USER", "app"), os.getenv("MYSQL_PASSWORD", "apppass"),
-        os.getenv("MYSQL_HOST", "127.0.0.1"), os.getenv("MYSQL_PORT", "3306"),
-        os.getenv("MYSQL_DATABASE", "polymarket"))
+def write_mysql(engine, markets, odds, flagged, scored_ids):
+    """Replace the scored markets' flagged windows; with `markets`, upsert those rows first."""
     market_rows = [{
         "market_id": m["market_id"],
-        "question": (m.get("question") or "")[:255],
+        "condition_id": m["condition_id"],
+        "asset_id": m["asset_id"],
+        "question": m.get("question"),
         "category": category(m.get("tags") or []),
+        "tags": json.dumps(m.get("tags") or [], ensure_ascii=False),
         "resolution_date": parse_end_date(m.get("end_date")),
         "current_odds": odds.get(m["market_id"]),
         "rules_text": m.get("description"),
-    } for m in markets.values()]
+    } for m in (markets or {}).values()]
     window_rows = [{
         "market_id": r.market_id,
         "window_start": r.window_start.tz_convert(None).to_pydatetime(),
@@ -169,28 +211,42 @@ def write_mysql(markets, odds, flagged, scored_ids):
         "trade_count": int(r.trade_count),
         "volume": round(float(r.volume), 2),
         "z_score_volume": round(float(r.z_log_volume), 3),
+        "features": json.dumps({
+            **{f: round(float(getattr(r, f)), 4) for f in FEATURES},
+            "unique_wallets": int(r.unique_wallets),
+            "price_volatility": round(float(r.price_volatility), 4),
+            "abs_price_change": round(float(r.abs_price_change), 4),
+            "cluster": int(r.cluster),
+        }),
     } for r in flagged.itertuples()]
-    engine = create_engine(url)
     with engine.begin() as conn:
-        conn.execute(text("""
-            INSERT INTO markets (market_id, question, category, resolution_date, current_odds, rules_text)
-            VALUES (:market_id, :question, :category, :resolution_date, :current_odds, :rules_text) AS new
-            ON DUPLICATE KEY UPDATE question = new.question, category = new.category,
-                resolution_date = new.resolution_date, current_odds = new.current_odds,
-                rules_text = new.rules_text"""), market_rows)
+        if market_rows:
+            conn.execute(text("""
+                INSERT INTO markets (market_id, condition_id, asset_id, question, category, tags,
+                    resolution_date, current_odds, rules_text)
+                VALUES (:market_id, :condition_id, :asset_id, :question, :category, :tags,
+                    :resolution_date, :current_odds, :rules_text) AS new
+                ON DUPLICATE KEY UPDATE condition_id = new.condition_id, asset_id = new.asset_id,
+                    question = new.question, category = new.category, tags = new.tags,
+                    resolution_date = new.resolution_date, current_odds = new.current_odds,
+                    rules_text = new.rules_text"""), market_rows)
         conn.execute(text("DELETE FROM flagged_windows WHERE market_id IN :ids")
                      .bindparams(bindparam("ids", expanding=True)), {"ids": sorted(scored_ids)})
         if window_rows:
             conn.execute(text("""
                 INSERT INTO flagged_windows
-                    (market_id, window_start, window_end, anomaly_score, trade_count, volume, z_score_volume)
+                    (market_id, window_start, window_end, anomaly_score, trade_count, volume, z_score_volume,
+                     features)
                 VALUES (:market_id, :window_start, :window_end, :anomaly_score, :trade_count, :volume,
-                        :z_score_volume)"""), window_rows)
+                        :z_score_volume, :features)"""), window_rows)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--data", type=Path, default=Path("data"), help="puller output directory")
+    parser.add_argument("--source", choices=["cassandra", "files"], default="cassandra",
+                        help="read trades from Cassandra and markets from MySQL (default), "
+                             "or both from the puller's files")
+    parser.add_argument("--data", type=Path, default=Path("data"), help="puller output directory (--source files)")
     parser.add_argument("--hours", type=float, default=24.0, help="history to score (default 24)")
     parser.add_argument("--window-minutes", type=int, default=15)
     parser.add_argument("--k", type=int, default=4, help="K-means clusters (final k is still OPEN)")
@@ -200,16 +256,22 @@ def main(argv=None):
     parser.add_argument("--dry-run", action="store_true", help="print results without writing to MySQL")
     args = parser.parse_args(argv)
 
-    registry = json.loads((args.data / "metadata" / "markets.json").read_text(encoding="utf-8"))
-    markets = {m["market_id"]: m for m in registry["markets"]}
-    ready_dir = args.data / "outbox" / "ready"
-    trades = load_records(ready_dir, "trades", markets)
+    end = pd.Timestamp.now(tz="UTC").floor(f"{args.window_minutes}min")  # complete windows only
+    start = end - pd.Timedelta(hours=args.hours)
+    engine = mysql_engine()
+    if args.source == "files":
+        registry = json.loads((args.data / "metadata" / "markets.json").read_text(encoding="utf-8"))
+        markets = {m["market_id"]: m for m in registry["markets"]}
+        # The loader moves published files from ready/ to processed/; read both.
+        record_dirs = [args.data / "outbox" / "ready", args.data / "outbox" / "processed"]
+        trades = [t for d in record_dirs for t in load_records(d, "trades", markets)]
+    else:
+        markets = load_markets_mysql(engine)
+        trades = load_trades_cassandra(markets, start)
     if not trades:
         print("no valid trades found; run the puller's backfill or collect first", file=sys.stderr)
         return 1
 
-    end = pd.Timestamp.now(tz="UTC").floor(f"{args.window_minutes}min")  # complete windows only
-    start = end - pd.Timedelta(hours=args.hours)
     w = window_features(trades, markets, start, end, args.window_minutes)
 
     active = w[w["trade_count"] > 0].groupby("market_id").size()
@@ -242,9 +304,12 @@ def main(argv=None):
 
     if args.dry_run:
         return 0
-    odds = latest_odds(load_records(ready_dir, "snapshots", markets))
-    write_mysql({m: markets[m] for m in keep}, odds, flagged, keep)
-    print(f"wrote {len(keep)} markets and {len(flagged)} flagged windows to MySQL")
+    if args.source == "files":
+        odds = latest_odds([s for d in record_dirs for s in load_records(d, "snapshots", markets)])
+        write_mysql(engine, {m: markets[m] for m in keep}, odds, flagged, keep)
+    else:
+        write_mysql(engine, None, {}, flagged, keep)
+    print(f"wrote {len(flagged)} flagged windows for {len(keep)} markets to MySQL")
     return 0
 
 

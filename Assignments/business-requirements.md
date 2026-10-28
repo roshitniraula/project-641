@@ -1,52 +1,83 @@
-# Business Requirements — Polymarket Market Surveillance Platform
+# Business Requirements — Market Surveillance Triage Platform
 
-CIS 641 · Fall 2026 · Phase 1 draft · Team: Slava, Alvin, Roshit, Kevin
+CIS 641 · Fall 2026 · Phase 1 · Team: Slava, Alvin, Roshit, Kevin. The live copy is the [Claude doc](https://claude.ai/artifact/8Q22VpBfi2vpT84cqtytpG); export it to Word for D2L. This file mirrors it.
 
-## 1. Use case
+## 1. Executive summary and the ask
 
-Polymarket runs many public prediction markets that trade around the clock. Today, anyone who wants to spot unusual trading has to watch individual markets by hand.
+We are the Market Integrity & Surveillance (MIS) team at Meridian Event Exchange, a CFTC-registered prediction-market exchange (fictitious, for this project). Federal rules require us to run automated trade surveillance ([17 CFR 38.156](https://www.ecfr.gov/current/title-17/chapter-I/part-38/subpart-C/section-38.156)).
 
-This platform collects live Polymarket data and groups each market's trades into 15-minute windows. It scores every window against that market's own normal behaviour and lists the most statistically unusual windows on a dashboard for human review.
+We ask the Chief Regulatory Officer, CFO and General Counsel to fund a triage platform: **$40k one-time and $32k a year to run**. In the expected case it saves **about $100k a year net** and pays for itself in **about 5 months**. Even the conservative case covers its own running cost.
 
-A flag means "worth a closer look," not proof of manipulation.
+## 2. The problem and what it costs
 
-## 2. Stakeholders
+Most of our analysts' time goes to alerts that need no action, while one missed case can cost far more than the whole team.
 
-| Stakeholder | How they interact with the platform | What they need |
-|---|---|---|
-| Polymarket (upstream) | Its public APIs, which we poll: Gamma (markets, rules text), CLOB (order books), Data API (trades) | A modest, read-only request rate; only public data is used |
-| Researchers and journalists (downstream) | The dashboard | Flagged windows ranked by score, with the evidence behind each flag |
-| Traders (downstream) | The dashboard | Which markets are behaving unusually right now |
-| Project team (operators) | Docker Compose, batch job runs, logs | A reproducible stack and jobs that can be re-run |
+- **Alert overload:** about 90% of firms say fewer than 1 in 10 surveillance alerts need action, and sell-side analysts spend 30+ hours a week closing alerts by hand ([Acuiti](https://thefullfx.com/survey-sees-compliance-alert-fatigue/)).
+- **Analyst time:** our 4 analysts cost about $545k a year fully loaded, and about half of that goes to triage (team figures are assumptions).
+- **Penalties:** regulators have fined firms $1M–$200M for surveillance gaps, e.g. [CFTC v. J.P. Morgan](https://www.cftc.gov/PressRoom/PressReleases/8914-24) ($200M, 2024) and [FINRA v. Velocity Clearing](https://www.mofo.com/resources/insights/251008-automated-system-monitoring-failures-lead-to-1-million-finra-fine) ($1M, 2025).
+- **The risk is real:** a new Polymarket account allegedly turned about $33K into about $400K by betting on Maduro's removal using classified information ([CNBC](https://www.cnbc.com/2026/04/23/doj-soldier-polymarket-bets-venezuela-maduro.html); charged, not proven). One trader dominating a quiet market is exactly the pattern we rank first.
 
-## 3. Requirements
+## 3. Solution
 
-| ID | The platform must | Why | Done when |
+The platform ranks every 15-minute market window by how unusual it is, so analysts review the riskiest windows first instead of clearing alerts in arrival order.
+
+It polls public Polymarket data every 30 s. That data stands in for our own order flow, and it also gives early warning on the same events traded elsewhere. Kafka streams the data into Cassandra and MySQL. A K-means model scores each window against that market's own baseline, and a dashboard shows the ranked list with the evidence behind each flag.
+
+**Data:** structured market metadata, order-book snapshots and flags (MySQL); a structured NoSQL trade log (Cassandra); unstructured contract rules text.
+
+## 4. Stakeholders
+
+| Stakeholder | Side | How they interact | What they need |
 |---|---|---|---|
-| R1 | Every 30 s, collect order-book snapshots, new trades and market metadata for a fixed set of markets (10 in the prototype), writing each cycle to a complete file | One consistent feed that can be replayed. Failures are recorded, never filled in. | Each cycle produces a complete file. Failed requests appear as invalid records. |
-| R2 | Publish every collected record to Kafka, keyed by market | Separates collection from storage, so nothing is lost if storage is briefly down | A published record can be read back from the topic |
-| R3 | Store raw trades in Cassandra, partitioned by market and ordered by time | Fast reads of one market's recent history | A market's trades for a time range come back in one query |
-| R4 | Keep market metadata, rules text and flagged results in MySQL | Joins and lookups for the dashboard | The dashboard query returns each flag joined to its market |
-| R5 | Run a periodic Spark MLlib job on Hadoop YARN: build per-market 15-minute windows, compute features, cluster them with K-means, and flag windows far from typical behaviour. Archive raw files in HDFS. | Finds unusual combinations of activity without labelled data | A run writes flagged windows with their score and features |
-| R6 | Show flagged windows ranked by score, with their features and the market's rules text | Reviewers can see why a window was flagged | Any flagged window can be traced back to its raw records |
-| R7 | Run every service in Docker on Ubuntu from one Compose file, with credentials kept in environment settings | Every teammate gets the same stack | `docker compose up` on a fresh VM reaches healthy services |
+| Polymarket public APIs | Upstream | Gamma (markets, rules text), CLOB (order books), Data API (trades), polled read-only | A modest request rate; public data only |
+| Market data engineering | Upstream | Runs the Docker stack, Kafka and the stores | A reproducible stack and re-runnable jobs |
+| Listings team | Upstream | Writes each contract's rules text | Rules text shown beside every flag |
+| Compliance policy owners | Upstream | Set review procedures and the score threshold | A threshold they can tune |
+| MIS surveillance analysts | Downstream | Work the dashboard queue daily | Ranked flags with features and raw trades |
+| Investigations and Legal | Downstream | Receive escalated cases | Every flag traceable to its raw trades |
+| Chief Regulatory Officer, Regulatory Oversight Committee | Downstream | Review surveillance coverage | A record that flags are reviewed within 24 h |
+| CFO | Downstream | Owns the budget line | Monthly cost against savings |
+| CFTC | Downstream | Rule-enforcement reviews | Documented, working surveillance |
 
-**Window features (R5):** trade count, volume, price volatility, largest single trade as a share of volume, unique wallets, and volume compared with the market's own baseline.
+## 5. Requirements
 
-## 4. Data
+R1–R4, R6 and R7 run in the Phase 1 prototype. R5 runs as a Python K-means prototype and moves to Spark MLlib in Phase 2.
 
-- **Structured:** market metadata, order-book snapshots, flagged results
-- **Structured NoSQL:** raw trade event log (Cassandra)
-- **Unstructured:** market rules and resolution text (free text, no fixed schema)
+| ID | The platform must | Done when |
+|---|---|---|
+| R1 | Every 30 s, collect order-book snapshots, new trades and market metadata for the watched markets, one complete file per cycle | Each cycle writes a complete file; failed requests are recorded, never filled in |
+| R2 | Publish every record to Kafka, keyed by market | A published record can be read back from its topic |
+| R3 | Store raw trades in Cassandra, partitioned by market and ordered by time | One query returns a market's trades for a time range |
+| R4 | Keep market metadata, rules text and flags in MySQL | The dashboard query returns each flag joined to its market |
+| R5 | Score per-market 15-minute windows (trade count, volume, volatility, largest-trade share, unique wallets) with K-means, and flag the unusual ones | A run writes flagged windows with their score and features |
+| R6 | Show flags ranked by score, with features, rules text and raw trades | An analyst can trace any flag back to its raw trades |
+| R7 | Run every service in Docker on Ubuntu from one Compose file | `docker compose up` on a fresh VM reaches healthy services |
 
-## 5. Constraints and out of scope
+## 6. Return on investment and KPIs
 
-- The unit of analysis is the market-time window. The platform does not score or profile individual wallets.
-- No labelled data exists, so validation is manual. We spot-check the top flags and confirm that a known news-driven price swing gets flagged. No precision or recall figures are claimed.
-- Only public data is used, polled at a modest rate. Volume is small: Kafka and Spark were chosen for independent components and room to grow, not for current scale.
+The expected case nets about $102k a year, mostly from analyst time and an avoided vendor upgrade.
 
-## 6. Open decisions
+| Per year | Conservative | Expected | Optimistic |
+|---|---|---|---|
+| Analyst triage time saved (15% / 25% / 35%) | $34k | $68k | $130k |
+| Vendor licence upgrade avoided | $0 | $60k | $150k |
+| Lower penalty exposure (expected value) | $1k | $6k | $23k |
+| Running cost (cloud + 0.1–0.15 engineer) | −$30k | −$32k | −$20k |
+| **Net saving** | **$5k** | **$102k** | **$282k** |
+| One-time build → payback | $50k → ~10 yr | $40k → ~5 mo | $25k → ~1 mo |
 
-- How the Python and Hadoop services are split into containers
-- Where order-book snapshots are stored and how they are used
-- The final number of clusters, chosen by the elbow method on real data (4–6 expected)
+We will report four KPIs monthly to the CRO and CFO:
+
+- Analyst hours per week spent on triage (target: −25% within one quarter)
+- Share of flags reviewed within 24 h (target: 95%)
+- Median time from a flag to an escalation decision
+- Platform cost per month against budget
+
+## 7. Constraints
+
+- **A triage aid, not a detector.** A flag means "worth a closer look," not proof of manipulation; an analyst makes every call. No labelled data exists, so no precision or recall is claimed.
+- **Windows, not wallets.** The unit of analysis is the market-time window; the platform does not profile individual accounts.
+- **Public data only,** polled at a modest rate. Kafka and Spark were chosen for independent components and room to grow, not for current volume.
+- **Assumptions:** team size (4), salaries ($80k–$130k), triage share (50%), time saved (15–35%), vendor spend avoided and penalty odds are our estimates. Vendors don't publish licence prices. Replace them with Meridian's time logs and vendor quotes.
+
+**Sources:** [17 CFR 38.156](https://www.ecfr.gov/current/title-17/chapter-I/part-38/subpart-C/section-38.156) · [Acuiti alert survey](https://thefullfx.com/survey-sees-compliance-alert-fatigue/) · [Acuiti analyst hours](https://financefeeds.com/sell-side-analysts-spend-30h-week-manually-closing-investigating-alerts-says-study/) · [BLS compliance officer pay](https://www.bls.gov/ooh/business-and-financial/compliance-officers.htm) · [BLS employer costs](https://www.bls.gov/news.release/ecec.htm) · [CFTC v. J.P. Morgan](https://www.cftc.gov/PressRoom/PressReleases/8914-24) · [FINRA v. Velocity Clearing](https://www.mofo.com/resources/insights/251008-automated-system-monitoring-failures-lead-to-1-million-finra-fine) · [Maduro case (CNBC)](https://www.cnbc.com/2026/04/23/doj-soldier-polymarket-bets-venezuela-maduro.html)

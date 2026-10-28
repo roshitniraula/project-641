@@ -46,6 +46,7 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-10-28 | `Dashboard` (#6) | Slava | merged | Merged into `main` in stack order; full pipeline verified live (18.5k backfilled trades → 15 flagged windows on the dashboard) |
 | 2026-10-28 | `kafka/initial-setup` (#8) | Slava | closed | Superseded by #10–#12 |
 | 2026-10-28 | `docs/repo-cleanup` | Slava | checkout | Post-merge cleanup: tick Next up, tracker Q4–Q6 resolved, READMEs match the merged pipeline, drop the duplicate `dashboard/compose.dashboard.yml` and Dockerfile |
+| 2026-10-28 | `dashboard/demo-polish` | Roshit | checkout | Supersedes `dashboard/pipeline-view`: puller-files stage and per-stage counts on the Pipeline health page, "not evidence of manipulation" copy on the overview, `mem_limit` caps for a 7 GB VM with no swap, v2 architecture diagram. Verified live: 2,014 files, 17,203 Kafka messages, 8,925 Cassandra trades; 6 dashboard tests pass |
 
 ## Next up
 
@@ -59,7 +60,7 @@ Phase 1 catch-up (due Oct 28), in merge order:
 - [x] `streaming/cassandra-mysql-sink`: Kafka → Cassandra trades/snapshots and MySQL markets
 - [x] `spark/cassandra-source`: scorer reads trades from Cassandra, writes the new `flagged_windows`
 - [x] Merge PR #6 `Dashboard`: multi-page Streamlit app (overview, drill-down, validation, health)
-- [ ] `dashboard/pipeline-view`: show every stage of the pipeline. Conflicts with #6; rework its pipeline-counts tab as a page in `dashboard/views/`
+- [ ] `dashboard/demo-polish` (supersedes `dashboard/pipeline-view`, which can be closed): every pipeline stage on the Pipeline health page
 - [ ] Paperwork: business requirements into Word, diagram labels and `.vsdx`, pitch with one trade traced end to end
 
 Phase 2 (due Dec 2):

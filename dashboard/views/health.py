@@ -44,8 +44,13 @@ try:
 except Exception as exc:
     stats, mysql_msg = [], f"cannot connect to {settings.database_label}: {exc}"
 
-kp, cp = kafka_probe(), cassandra_probe()
+if mysql_ok and schema:
+    n = next((s["rows"] for s in stats if s["table"] == schema.flagged.table), 0)
+    mysql_msg = f"{n:,} flagged windows in `{schema.flagged.table}`"
+
+kp, cp, fp = kafka_probe(), cassandra_probe(), sources.probe_files(settings)
 st.dataframe(pd.DataFrame([
+    {"Stage": "0 · Puller files (collection)", "Status": badge(fp.ok, fp.reachable), "Detail": fp.summary},
     {"Stage": "1 · Kafka (ingestion)", "Status": badge(kp.ok, kp.reachable), "Detail": kp.summary},
     {"Stage": "2 · Cassandra (raw trades)", "Status": badge(cp.ok, cp.reachable), "Detail": cp.summary},
     {"Stage": "3 · MySQL (Spark results)", "Status": badge(mysql_ok), "Detail": mysql_msg},

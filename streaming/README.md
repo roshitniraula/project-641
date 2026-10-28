@@ -13,7 +13,7 @@ Implemented (Phase 1). Verified with live data on 2026-10-22: 8,278 trades and 1
 | `polymarket-snapshots` | Cassandra `polymarket.snapshots_by_market`. The newest valid snapshot per market also updates MySQL `markets.current_odds`, `best_bid`, `best_ask` and `odds_updated_at`, and only moves them forward in time |
 | `polymarket-markets` | MySQL `markets` upsert: metadata, `tags` (JSON), `category` (first broad tag; still an OPEN decision), and `rules_text` (the unstructured rules / resolution text) |
 
-Table definitions are in [`sql/`](../sql/). Offsets are committed only after a batch is written (at-least-once). Writes are keyed by `record_id` (Cassandra) or `market_id` (MySQL), so a re-delivered message overwrites itself instead of duplicating. If a write fails, the process exits, Compose restarts it, and the uncommitted batch is consumed again.
+Table definitions are in [`sql/`](../sql/). Offsets are committed only after a batch is written (at-least-once). Writes are keyed by `record_id` (Cassandra) or `market_id` (MySQL), so a re-delivered message overwrites itself instead of duplicating. If a write fails, the process exits, Compose restarts it, and the uncommitted batch is consumed again. A message that can never be written (invalid JSON, a missing key such as `traded_at`, an unparseable time) is logged as `skipping <topic>[<partition>] offset <n>` and skipped, so one bad message can't hold the consumer in a restart loop.
 
 ## Run
 

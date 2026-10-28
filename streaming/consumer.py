@@ -121,6 +121,24 @@ def latest_odds(snapshots):
              "collected_at": parse_time(r["collected_at"])} for r in latest.values()]
 
 
+ROW_BUILDERS = {TRADES_TOPIC: trade_row, SNAPSHOTS_TOPIC: snapshot_row, MARKETS_TOPIC: market_row}
+
+
+def decode(message):
+    """The message's record, or None (logged) if it can't be written.
+
+    Bad data is skipped rather than raised: an uncommitted message that always fails
+    would be re-delivered after every restart, and the consumer would never get past it.
+    """
+    try:
+        record = json.loads(message.value.decode("utf-8"))
+        ROW_BUILDERS[message.topic](record)  # raises on a missing key or an unparseable time
+        return record
+    except (UnicodeDecodeError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        log.warning("skipping %s[%d] offset %d: %r", message.topic, message.partition, message.offset, exc)
+        return None
+
+
 class Sink:
     def __init__(self):
         self.cluster = Cluster([os.getenv("CASSANDRA_HOST", "localhost")],
@@ -174,8 +192,7 @@ def main():
         group_id=os.getenv("KAFKA_CONSUMER_GROUP", "polymarket-sink"),
         auto_offset_reset="earliest",
         enable_auto_commit=False,
-        max_poll_records=1000,
-        value_deserializer=lambda raw: json.loads(raw.decode("utf-8")))
+        max_poll_records=1000)
     log.info("consumer started: %s, %s, %s -> Cassandra + MySQL", TRADES_TOPIC, SNAPSHOTS_TOPIC, MARKETS_TOPIC)
     try:
         while True:
@@ -184,7 +201,8 @@ def main():
                 continue
             by_topic = {}
             for partition, messages in polled.items():
-                by_topic.setdefault(partition.topic, []).extend(m.value for m in messages)
+                records = [r for r in map(decode, messages) if r is not None]
+                by_topic.setdefault(partition.topic, []).extend(records)
             sink.write(by_topic)
             consumer.commit()
     except KeyboardInterrupt:

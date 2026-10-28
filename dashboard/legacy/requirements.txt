@@ -1,0 +1,12 @@
+# Dashboard runtime. Tested with Python 3.11–3.13.
+streamlit>=1.40,<2
+pandas>=2.2,<4
+plotly>=5.24,<8
+SQLAlchemy>=2.0,<3
+PyMySQL>=1.1
+cryptography>=42          # PyMySQL needs this for MySQL 8's default caching_sha2_password auth
+cassandra-driver>=3.29    # optional: end-to-end trace + health page
+kafka-python>=2.0.2       # optional: health page topic check
+
+# Dev / tests
+pytest>=8

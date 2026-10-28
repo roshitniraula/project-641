@@ -1,0 +1,35 @@
+# Dashboard service, kept in its own file so this branch doesn't touch the
+# shared docker-compose.yml until the team agrees. Run from the REPO ROOT:
+#
+#   docker compose -f docker-compose.yml -f dashboard/compose.dashboard.yml up -d --build
+#
+# Paths below are relative to the repo root (Compose resolves them against the
+# first -f file's directory). Once merged, paste the `dashboard:` block into
+# docker-compose.yml under `services:` and delete this file.
+
+services:
+  dashboard:
+    build: ./dashboard
+    container_name: polymarket-dashboard
+    ports:
+      - "8501:8501"
+    environment:
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_DATABASE=polymarket
+      - MYSQL_USER=${MYSQL_USER:-app}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-apppass}
+      - CASSANDRA_HOST=cassandra
+      - CASSANDRA_KEYSPACE=${CASSANDRA_KEYSPACE:-polymarket}
+      - CASSANDRA_TABLE=${CASSANDRA_TABLE:-trades_by_market}
+      # kafka:29092 needs the INTERNAL listener described in dashboard/README.md.
+      # With the build plan's original Kafka config, use kafka:9092 (the health
+      # check will then explain why it can't read topic metadata).
+      - KAFKA_BOOTSTRAP=${KAFKA_INTERNAL_BOOTSTRAP:-kafka:29092}
+      - KAFKA_TOPIC=polymarket-trades
+    volumes:
+      # Live code reload while developing: edit on the VM, the browser refreshes.
+      - ./dashboard:/app
+    depends_on:
+      - mysql
+    restart: unless-stopped

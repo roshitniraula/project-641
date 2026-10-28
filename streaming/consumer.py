@@ -30,8 +30,8 @@ log = logging.getLogger("consumer")
 TRADES_TOPIC = os.getenv("KAFKA_TOPIC_TRADES", "polymarket-trades")
 SNAPSHOTS_TOPIC = os.getenv("KAFKA_TOPIC_SNAPSHOTS", "polymarket-snapshots")
 MARKETS_TOPIC = os.getenv("KAFKA_TOPIC_MARKETS", "polymarket-markets")
-# Gamma has no single category field, only event tags; the category stays OPEN
-# (architecture draft §8). Same display rule as spark-jobs/score_windows_local.py.
+# Category is derived from the event tags; how to fill it is still OPEN (architecture draft §8,
+# sql/README.md). Same display rule as spark-jobs/score_windows_local.py.
 BROAD_TAGS = ["Politics", "Crypto", "Sports", "Economy", "Culture", "Tech", "Science", "Business"]
 
 INSERT_TRADE = """

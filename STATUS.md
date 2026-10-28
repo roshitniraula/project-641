@@ -38,19 +38,28 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-10-22 | `streaming/cassandra-mysql-sink` | Roshit | checkout | `consumer.py` writes trades and snapshots to Cassandra and markets (with rules text and live odds) to MySQL; at-least-once, idempotent. Verified: 8,278 trades, 10 snapshots, 10 markets; replay left counts unchanged |
 | 2026-10-22 | `spark/cassandra-source` | Roshit | checkout | Scorer reads trades from Cassandra and markets from MySQL (default), writes `features` JSON; `--source files` kept for no-Docker runs. Both sources identical on live data: 768 windows, 28 flagged |
 | 2026-10-28 | `streaming/cassandra-mysql-sink` | Slava | fix | Consumer skips records it can't write (bad JSON, missing `traded_at`, bad time) instead of crash-looping on re-delivery. Verified: 5 malformed messages across the 3 topics skipped, a valid trade after them stored, 0 restarts |
+| 2026-10-28 | `sql/integration-fixes` (#9) | Slava | merged | Merged into `main` in stack order; full pipeline verified live (18.5k backfilled trades → 15 flagged windows on the dashboard) |
+| 2026-10-28 | `infra/compose-services` (#10) | Slava | merged | Merged into `main` in stack order; full pipeline verified live (18.5k backfilled trades → 15 flagged windows on the dashboard) |
+| 2026-10-28 | `ingestion/file-loader` (#11) | Slava | merged | Merged into `main` in stack order; full pipeline verified live (18.5k backfilled trades → 15 flagged windows on the dashboard) |
+| 2026-10-28 | `streaming/cassandra-mysql-sink` (#12) | Slava | merged | Merged into `main` in stack order; full pipeline verified live (18.5k backfilled trades → 15 flagged windows on the dashboard) |
+| 2026-10-28 | `spark/cassandra-source` (#13) | Slava | merged | Merged into `main` in stack order; full pipeline verified live (18.5k backfilled trades → 15 flagged windows on the dashboard) |
+| 2026-10-28 | `Dashboard` (#6) | Slava | merged | Merged into `main` in stack order; full pipeline verified live (18.5k backfilled trades → 15 flagged windows on the dashboard) |
+| 2026-10-28 | `kafka/initial-setup` (#8) | Slava | closed | Superseded by #10–#12 |
+| 2026-10-28 | `docs/repo-cleanup` | Slava | checkout | Post-merge cleanup: tick Next up, tracker Q4–Q6 resolved, READMEs match the merged pipeline, drop the duplicate `dashboard/compose.dashboard.yml` and Dockerfile |
 
 ## Next up
 
 Phase 1 catch-up (due Oct 28), in merge order:
 
-- [ ] Merge PR #5 `sql/initial-schema` (MySQL `markets`/`flagged_windows`, Cassandra `trades_by_market`/`snapshots_by_market`)
-- [ ] Open and merge a PR for `kafka/initial-setup` (`apache/kafka` image, test producer/consumer)
-- [ ] `sql/integration-fixes`: restore the columns the dashboard and scorer use (`rules_text`, `trade_count`, `volume`, `z_score_volume`)
-- [ ] `infra/compose-services`: Python image and services (puller, loader, consumer, dashboard, scorer), Kafka/Cassandra init, memory caps
-- [ ] `ingestion/file-loader`: publish puller files to Kafka
-- [ ] `streaming/cassandra-mysql-sink`: Kafka → Cassandra trades/snapshots and MySQL markets
-- [ ] `spark/cassandra-source`: scorer reads trades from Cassandra, writes the new `flagged_windows`
-- [ ] `dashboard/pipeline-view`: show every stage of the pipeline
+- [x] Merge PR #5 `sql/initial-schema` (MySQL `markets`/`flagged_windows`, Cassandra `trades_by_market`/`snapshots_by_market`)
+- [x] Open and merge a PR for `kafka/initial-setup` (`apache/kafka` image, test producer/consumer)
+- [x] `sql/integration-fixes`: restore the columns the dashboard and scorer use (`rules_text`, `trade_count`, `volume`, `z_score_volume`)
+- [x] `infra/compose-services`: Python image and services (puller, loader, consumer, dashboard, scorer), Kafka/Cassandra init, memory caps
+- [x] `ingestion/file-loader`: publish puller files to Kafka
+- [x] `streaming/cassandra-mysql-sink`: Kafka → Cassandra trades/snapshots and MySQL markets
+- [x] `spark/cassandra-source`: scorer reads trades from Cassandra, writes the new `flagged_windows`
+- [x] Merge PR #6 `Dashboard`: multi-page Streamlit app (overview, drill-down, validation, health)
+- [ ] `dashboard/pipeline-view`: show every stage of the pipeline. Conflicts with #6; rework its pipeline-counts tab as a page in `dashboard/views/`
 - [ ] Paperwork: business requirements into Word, diagram labels and `.vsdx`, pitch with one trade traced end to end
 
 Phase 2 (due Dec 2):

@@ -11,8 +11,8 @@
 | 1 | Idea | In the root README | Team | Done | [§1](#1-idea) |
 | 2 | Architecture diagram | Visio | TBD | SVG done; source labels and `.vsdx` still pending | [§2](#2-architecture-diagram), [`architecture-phase-01.svg`](architecture-phase-01.svg) |
 | 3 | Business requirements | Word, ~1 page | TBD | Draft v2 written; team review, then into Word | [§3](#3-business-requirements), [`business-requirements.md`](business-requirements.md) |
-| 4 | Python container | Docker | TBD | Workload ready: the puller polls the Polymarket APIs, but in a local Python environment, not a container yet | [§4](#4-python-container) |
-| 5 | Hadoop container | Docker | TBD | Missing; not started | [§5](#5-hadoop-container) |
+| 4 | Python container | Docker | Roshit | Done (2026-10-28, PRs #9–#13): one image, `docker/python/Dockerfile`, runs the puller, loader, consumer, dashboard and scorer as Compose services | [§4](#4-python-container) |
+| 5 | Hadoop container | Docker | TBD | Not started. Moved to an opt-in Compose profile for Phase 2 (STATUS.md, 2026-10-22); confirm with the professor | [§5](#5-hadoop-container) |
 
 Status values: Not started · In progress · In review · Done
 
@@ -25,9 +25,9 @@ Status values: Not started · In progress · In review · Done
 | Q1 | Do the Python and Hadoop containers add to Kafka/Cassandra/MySQL, or replace some of them? We haven't covered them in class yet. | Professor | Build them as extra Compose services. That leaves the existing three untouched and works under either answer. |
 | Q2 | Which containers count toward the brief's "3 Docker containers" for the proof of concept? | Professor | Depends on Q1 |
 | Q3 | Hadoop topology: one container, or separate NameNode / DataNode / ResourceManager / NodeManager containers? | Professor / class lab | Match whatever the class Hadoop lab uses |
-| Q4 | Python: one shared container for producer, consumer and dashboard, or one per component? | Team | Diagram draws three boxes, which is correct either way |
-| Q5 | Who loads Gamma market metadata and rules text into MySQL? No component owns this today. | Team | Shown as OPEN (flow F5) in the diagram. The puller's registry, `data/metadata/markets.json`, already holds this metadata including rules text, so it is one possible source. |
-| Q6 | How do order-book snapshots fit downstream? The puller collects snapshots and trades. The puller spec sends snapshots to Kafka topic `polymarket.snapshots` and a detector that writes to Cassandra. The README design sends trades to `polymarket-trades`, then Cassandra, Spark, and MySQL. | Team | The puller writes both to separate files, and nothing reads them yet. Decide topic names and where snapshots are stored before building the file loader. |
+| Q4 | Python: one shared container for producer, consumer and dashboard, or one per component? | Team | **Resolved 2026-10-22:** one shared image, one Compose service per component |
+| Q5 | Who loads Gamma market metadata and rules text into MySQL? No component owns this today. | Team | **Resolved 2026-10-22:** the loader publishes `data/metadata/markets.json` to `polymarket-markets`, and the consumer upserts `markets`, including `rules_text`. Update flow F5 on the diagram. |
+| Q6 | How do order-book snapshots fit downstream? The puller collects snapshots and trades. The puller spec sends snapshots to Kafka topic `polymarket.snapshots` and a detector that writes to Cassandra. The README design sends trades to `polymarket-trades`, then Cassandra, Spark, and MySQL. | Team | **Resolved 2026-10-22:** snapshots go to `polymarket-snapshots` → Cassandra `snapshots_by_market`, and the newest valid one refreshes `markets.current_odds`. |
 
 Still open from the [architecture draft](../docs/proposal/architecture-draft.pdf) §8: REST polling vs WebSocket, the final `k` for K-means, and the category field. On the category field: Gamma gives each *event* a list of tags (e.g. Politics, Crypto, Sports) but no single category. The demo derives one from the tags, but the decision is still the team's.
 
@@ -115,18 +115,18 @@ The draft is in [`business-requirements.md`](business-requirements.md). Version 
 
 ## 4. Python container
 
-**Why:** the professor wants a Python container before the class covers Kafka/Cassandra next week. Nothing in [`docker-compose.yml`](../docker-compose.yml) defines it yet.
+**Why:** the professor wants a Python container before the class covers Kafka/Cassandra next week. **Done:** [`docker-compose.yml`](../docker-compose.yml) defines it (merged 2026-10-28).
 
 **Proposed role (team to confirm, Q4):** run the team's Python code, meaning the ingestion producer, the streaming consumer, and the dashboard. Two things are ready to run here:
 - the data puller, `scripts/pull_polymarket.py`. It needs only the root `requirements.txt` and outbound HTTPS, which makes it the simplest real workload.
 - Kevin's Streamlit app on the `Dashboard` branch, which has its own `requirements.txt`.
 
 - [ ] Confirm with the professor what the Python container must show for Phase 01 (Q1, Q2)
-- [ ] Decide one shared container or one per component (Q4), and where its `Dockerfile` lives
-- [ ] Write a `Dockerfile` on an official Python image, Python 3.10+ (the build plan's minimum)
-- [ ] Add it as a service in `docker-compose.yml`. This is a shared root file, so make it its own PR.
-- [ ] Read connection settings from `.env`. Inside Compose, use service names (`kafka:29092`, `cassandra:9042`, `mysql:3306`), not `localhost`.
-- [ ] Add a smoke-test script that runs inside the container and connects to MySQL
+- [x] Decide one shared container or one per component (Q4), and where its `Dockerfile` lives: one image, `docker/python/Dockerfile`
+- [x] Write a `Dockerfile` on an official Python image, Python 3.10+ (the build plan's minimum): `python:3.11-slim`
+- [x] Add it as a service in `docker-compose.yml`. This is a shared root file, so make it its own PR: #10
+- [x] Read connection settings from `.env`. Inside Compose, use service names (`kafka:29092`, `cassandra:9042`, `mysql:3306`), not `localhost`.
+- [x] Smoke test that connects to MySQL from inside the container: `./scripts/preflight.sh --running`, plus the consumer and dashboard reaching `mysql:3306`
 
 **Done when:**
 - `docker compose up -d` builds and starts it alongside the existing services
@@ -182,5 +182,5 @@ The draft is in [`business-requirements.md`](business-requirements.md). Version 
 **Next, from the spec's work order:**
 - [ ] Collect a longer dump: `--cycles 40`, about 20 minutes
 - [ ] Copy a sample into the VM
-- [ ] Build `scripts/load_dumps.py` to publish the files to Kafka. Settle topic names first (Q6).
-- [ ] Anomaly scoring and Cassandra output
+- [x] Build the file loader to publish the files to Kafka: `ingestion/producer.py` (#11), topics settled in Q6
+- [x] Anomaly scoring and Cassandra output: consumer → Cassandra (#12), scorer reads Cassandra (#13)

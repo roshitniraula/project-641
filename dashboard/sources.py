@@ -25,6 +25,21 @@ class Probe:
 
 
 # ---------------------------------------------------------------------------
+# Puller files (stage 0: the JSONL outbox the loader publishes from)
+# ---------------------------------------------------------------------------
+def probe_files(settings: Settings) -> Probe:
+    outbox = settings.data_path / "outbox"
+    if not outbox.is_dir():
+        return Probe(False, f"`{outbox}` not found; is the puller running?", reachable=False)
+    ready = len(list((outbox / "ready").glob("*.jsonl")))
+    processed = len(list((outbox / "processed").glob("*.jsonl")))
+    detail = {"outbox": str(outbox), "ready": ready, "processed": processed}
+    if ready + processed == 0:
+        return Probe(False, "no puller files yet", detail)
+    return Probe(True, f"{processed:,} files published to Kafka, {ready:,} waiting", detail)
+
+
+# ---------------------------------------------------------------------------
 # Kafka
 # ---------------------------------------------------------------------------
 def probe_kafka(settings: Settings, timeout_s: float = 5.0) -> Probe:
@@ -113,7 +128,15 @@ def probe_cassandra(settings: Settings, timeout_s: float = 5.0) -> Probe:
         t = ks[settings.cassandra_keyspace].tables[settings.cassandra_table]
         detail["partition_key"] = [c.name for c in t.partition_key]
         detail["clustering_key"] = [c.name for c in t.clustering_key]
-        return Probe(True, f"`{settings.cassandra_keyspace}.{settings.cassandra_table}` reachable "
+        try:
+            # Full scan, fine at prototype scale (tens of thousands of rows).
+            rows = _session.execute(f"SELECT COUNT(*) FROM {settings.cassandra_keyspace}."
+                                    f"{settings.cassandra_table}", timeout=timeout_s * 2).one()[0]
+            detail["rows"] = rows
+            count = f"{rows:,} trades in "
+        except Exception:
+            count = ""
+        return Probe(True, f"{count}`{settings.cassandra_keyspace}.{settings.cassandra_table}` "
                            f"(partition key: {', '.join(detail['partition_key'])})", detail)
     finally:
         cluster.shutdown()

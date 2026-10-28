@@ -31,6 +31,7 @@ services:
   kafka:
     image: apache/kafka:3.9.1
     container_name: polymarket-kafka
+    mem_limit: 1g   # hard cap so one service can't exhaust a 7 GB VM (no swap)
     ports:
       - "9092:9092"
     environment:
@@ -81,6 +82,7 @@ services:
   cassandra:
     image: cassandra:4.1
     container_name: polymarket-cassandra
+    mem_limit: 1400m   # hard cap so one service can't exhaust a 7 GB VM (no swap)
     ports:
       - "9042:9042"
     environment:
@@ -112,6 +114,7 @@ services:
   mysql:
     image: mysql:8.0
     container_name: polymarket-mysql
+    mem_limit: 700m   # hard cap so one service can't exhaust a 7 GB VM (no swap)
     ports:
       - "3306:3306"
     environment:
@@ -159,6 +162,7 @@ services:
   consumer:
     <<: *python
     container_name: polymarket-consumer
+    mem_limit: 300m   # hard cap so one service can't exhaust a 7 GB VM (no swap)
     command: ["python", "streaming/consumer.py"]
     depends_on:
       kafka-init:
@@ -172,6 +176,7 @@ services:
   dashboard:
     <<: *python
     container_name: polymarket-dashboard
+    mem_limit: 600m   # hard cap so one service can't exhaust a 7 GB VM (no swap)
     command: ["streamlit", "run", "dashboard/app.py", "--server.port", "8501", "--server.address", "0.0.0.0",
               "--server.headless", "true"]
     ports:
@@ -187,6 +192,7 @@ services:
   scorer:
     <<: *python
     container_name: polymarket-scorer
+    mem_limit: 800m   # hard cap so one service can't exhaust a 7 GB VM (no swap)
     profiles: ["jobs"]
     entrypoint: ["python", "spark-jobs/score_windows_local.py"]
     depends_on:

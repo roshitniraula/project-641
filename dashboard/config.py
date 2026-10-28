@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
 from urllib.parse import quote_plus
 
 
@@ -53,6 +54,9 @@ class Settings:
     kafka_topic: str = field(default_factory=lambda: _env_any(
         ("KAFKA_TOPIC", "KAFKA_TOPIC_TRADES"), "polymarket-trades"))
 
+    # --- Puller outbox (stage 0 on the health page); relative paths are from the repo root ---
+    data_dir: str = field(default_factory=lambda: _env("DATA_DIR", "data"))
+
     # --- Dashboard behaviour ---
     cache_ttl_seconds: int = field(default_factory=lambda: int(_env("DASH_CACHE_TTL", "30")))
     max_rows: int = field(default_factory=lambda: int(_env("DASH_MAX_ROWS", "20000")))
@@ -65,6 +69,11 @@ class Settings:
             f"mysql+pymysql://{quote_plus(self.mysql_user)}:{quote_plus(self.mysql_password)}"
             f"@{self.mysql_host}:{self.mysql_port}/{self.mysql_database}?charset=utf8mb4"
         )
+
+    @property
+    def data_path(self) -> Path:
+        p = Path(self.data_dir)
+        return p if p.is_absolute() else Path(__file__).resolve().parent.parent / p
 
     @property
     def database_label(self) -> str:

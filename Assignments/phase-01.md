@@ -1,6 +1,6 @@
 # Phase 01 Tracker
 
-**Due:** Wednesday, Oct 14, 2026, 6 pm CT, to the D2L Dropbox. The final drafts of the diagram and business requirements are due again in Phase 2 (Dec 2).
+**Due:** Wednesday, Oct 28, 2026, 6 pm CT (moved from Oct 14), to the D2L Dropbox. The final drafts of the diagram and business requirements are due again in Phase 2 (Dec 2).
 
 **Sources:** [`project-summary.docx`](../docs/course/project-summary.docx), [`rubric-phase1.docx`](../docs/course/rubric-phase1.docx), and the professor's instruction that the Python and Hadoop containers come before Kafka/Cassandra next week.
 

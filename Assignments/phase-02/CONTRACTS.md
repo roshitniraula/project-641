@@ -50,6 +50,8 @@ Add each variable to `.env.example` in the task that introduces it, with a one-l
 | `HDFS_ARCHIVE_INTERVAL_SECONDS` | `300` | `300` | S4 | `hdfs-archiver` |
 | `SCORER_INTERVAL_MINUTES` | `15` | `15` | S3 | `scheduler` |
 | `SCHEDULER_INITIAL_DELAY_SECONDS` | `120` | `180` | S3 | `scheduler` |
+| `SCORER_HOURS` | `24` | `24` | S3 | `scheduler` (passed as `--hours`) |
+| `MODEL_RUNS_TABLE` | `model_runs` | same | K1 | dashboard `config.py` |
 | `STORE_RETRY_MAX_SECONDS` | `60` | `60` | S1 | `streaming/consumer.py` |
 | `KAFKA_CONSUMER_GROUP` | `polymarket-sink` (already read by the consumer) | same | S1 (documented) | consumer, K2 |
 | `PULLER_MARKETS` | `10` (exists) | `10` | existing; S2 uses it as the active-market target | puller |

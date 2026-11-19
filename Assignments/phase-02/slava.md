@@ -1,7 +1,7 @@
 # Slava: streaming hardening, market rotation, scheduling, HDFS archive and the debrief
 
 **Owner:** Slava (Viacheslav Sotov, GitHub `viacheslav-sotov`). Area: `streaming/`, `ingestion/`, the puller's market selection, the scheduler.
-**Tasks:** S1 and S2 (wave 1), S3 and S4 (wave 2), S5 (wave 3).
+**Tasks:** S0 (wave 0, urgent), S1 and S2 (wave 1), S3 and S4 (wave 2), S5 (wave 3).
 **Report log:** [`reports/slava.md`](reports/slava.md).
 
 ## Read first, in this order
@@ -13,7 +13,9 @@
 
 ## The problem
 
-The pipeline works, but it's fragile and doesn't run by itself. Two things broke on Roshit's VM this week:
+The pipeline works, but it's fragile and doesn't run by itself. Three things broke:
+
+- **No new trades since Nov 5.** Polymarket retired Data API v1: `GET https://data-api.polymarket.com/trades` now returns HTTP 410 with `{"error":"Data API v1 has been retired","migration":"https://data-api.polymarket.com/v2/"}`. `data/logs/collector.log` shows the first failure at 2026-11-05T00:40Z. Without trades the scorer has nothing to score, so S0 comes first.
 
 - The consumer **crash-loops** when Cassandra isn't up yet. `Sink()` throws `cassandra.UnresolvableContactPoints`, and Docker restarts it forever.
 - The puller's markets **died**: 7 of the 10 picked in October now return "market not trading". `refresh_status()` marks them stopped but never replaces them, so the data dries up.
@@ -26,10 +28,10 @@ Your tasks make the platform run on its own and survive restarts. That's the "ev
 
 - **You may edit:**
   - `streaming/**`, `ingestion/**`
-  - `scripts/pull_polymarket.py` and `scripts/tests/**`. Roshit owns the puller and grants this for S2 only.
+  - `scripts/pull_polymarket.py` and `scripts/tests/**`. Roshit owns the puller and grants this for S0 and S2 only.
   - `scripts/schedule_scorer.sh` (new, S3)
   - `docs/polymarket-data-puller-spec.md` (its "Implementation notes" section only)
-  - your own service blocks in `docker-compose.yml`: the `puller` command line (S2), `scheduler` (S3), `hdfs-archiver` (S4), and `mem_limit` on `consumer`
+  - in `docker-compose.yml`: the `puller` command line and its environment fix (S2), `scheduler` (S3), `hdfs-archiver` (S4), `mem_limit` on `consumer`, and new lines in the shared `x-python.environment` / `x-spark.environment` blocks (CONTRACTS §1 "Environment")
   - your variables in `.env.example`
   - `Assignments/phase-02/deliverables/debrief.*` (S5)
   - your report, and your rows in `STATUS.md`
@@ -40,6 +42,50 @@ Your tasks make the platform run on its own and survive restarts. That's the "ev
   - keep the existing skip-bad-records behaviour for records that can never be written
 - **Don't change the file format** of the puller's JSONL records or the registry's existing fields. Adding fields is fine.
 - **Framing:** a flag is "statistically unusual, worth review", never manipulation. No AI attribution. Never merge into `main`; Roshit reviews.
+
+---
+
+## S0 (wave 0, urgent): Collect trades from Data API v2
+
+**Branch:** `ingestion/trades-api-v2`. **PR title:** `ingestion: collect trades from Data API v2 (S0)`.
+**Precondition:** none (Step 0 in the README still applies). Start as soon as you can: R1's live data, S3 and K3 all need fresh trades.
+
+### What v2 looks like (checked 2026-11-19)
+
+- Endpoint `GET https://data-api.polymarket.com/v2/trades`. It returns `{"data": [...], "pagination": {"limit", "offset", "has_more", "next_cursor"}}`, newest first.
+- **Filter:** `condition_id=<id>[,<id>...]`. Comma-joined works; `market` is rejected. Page size is `limit`, and the next page is `cursor=<next_cursor>`. Check the maximum `limit` yourself and keep `TRADES_PAGE_SIZE` within it.
+- **Field renames, v1 → v2:** `proxyWallet` → `proxy_wallet`, `asset` → `token_id`, `conditionId` → `condition_id`, `transactionHash` → `transaction_hash`, `outcomeIndex` → `outcome_index`, `profileImage` → `profile_image`, `profileImageOptimized` → `profile_image_optimized`. `side`, `price`, `size`, `timestamp` (epoch seconds), `outcome`, `name`, `pseudonym` and `bio` are unchanged.
+
+### Steps
+
+1. In `scripts/pull_polymarket.py`, change `fetch_trades` to v2:
+   - the `/v2/trades` path, the `condition_id` filter, and `cursor` paging
+   - stop when `has_more` is false or the last trade is older than `oldest`
+   - replace the offset cap with a page cap that logs the same warning
+   - keep `parse_float=str`, so prices and sizes stay as the API's exact decimal text
+2. Change `trade_record` to read the v2 field names. **The JSONL record format must not change:** same keys, same meanings, `asset_id` from `token_id`, and so on.
+   - Compute `record_id` from the same identity fields in the same order (`transaction_hash`, `token_id`, `side`, `price`, `size`, `timestamp`, `proxy_wallet`), so a trade keeps the id it would have had under v1.
+   - Add the v2 snake_case profile fields to `TRADE_PROFILE_FIELDS`, so `raw_trade` still drops profile data.
+3. `cmd_backfill` uses `fetch_trades`, so check it works too.
+4. **Tests:** `scripts/tests/test_trades_v2.py` (pytest), with `request_json` monkeypatched to serve a 2-page v2 fixture. Test that:
+   - (a) the cursor is followed and paging stops at `oldest`
+   - (b) the records have exactly the same keys as a v1-era record (take one line from `data/outbox/processed/trades_*.jsonl` as the reference)
+   - (c) `record_id` is stable for the same trade
+5. Add an "API v2" note to the spec's "Implementation notes", with the date and the 410 evidence.
+
+### Acceptance
+
+```
+docker compose run --rm --no-deps --entrypoint python puller -m pytest -q -p no:cacheprovider scripts/tests   # all pass
+docker compose restart puller && sleep 120
+docker compose logs --since 120s puller | grep -E "new trades|trades request failed" | tail -3   # "N new trades", no "failed"
+ls -t data/outbox/ready/trades_*.jsonl data/outbox/processed/trades_*.jsonl 2>/dev/null | head -1 | xargs head -1 | python3 -m json.tool | head -25   # a valid v2-era record with the usual keys
+docker compose exec cassandra cqlsh -k polymarket -e "SELECT max(traded_at) FROM trades_by_market"   # today's date, once the loader and consumer have caught up (S1 may be needed if the consumer is crash-looping: docker compose up -d first)
+```
+
+Then backfill a day of history for the scorer: `docker compose run --rm --no-deps puller python scripts/pull_polymarket.py backfill --hours 24 --outdir data`, and paste the "fetched N trades" line.
+
+**Done when** fresh trades flow into Cassandra and the PR is open. Add `Human check: tell Roshit and Kevin that live trades are back`.
 
 ---
 
@@ -54,12 +100,15 @@ Your tasks make the platform run on its own and survive restarts. That's the "ev
    - **Connect with backoff.** Give `Sink` a `connect()` method that opens Cassandra (`Cluster(...).connect(keyspace)` plus the prepared statements) and MySQL (create the engine and run `SELECT 1`).
      - On any exception, log `store not ready (<type>: <msg>); retrying in <n>s` at WARNING and sleep: 1, 2, 4 … seconds, capped at `STORE_RETRY_MAX_SECONDS` (default 60).
      - Retry forever, and log `stores connected` once it succeeds.
-   - **Retry failed writes.** In the main loop, if `sink.write(by_topic)` raises a store error, don't commit, and don't let the process die.
+   - **Retry failed writes.** In the main loop, if `sink.write(by_topic)` raises a **store-unavailable error**, don't commit, and don't let the process die.
+     - Store-unavailable means: `cassandra.cluster.NoHostAvailable`, `cassandra.OperationTimedOut`, `cassandra.Unavailable`, `cassandra.WriteTimeout`, `cassandra.UnresolvableContactPoints`, and SQLAlchemy `OperationalError` / `InterfaceError`. Anything else (for example `DataError` or `InvalidRequest`) raises as today, because retrying it would stall the consumer forever.
      - Log the failure, back off with the same schedule, call `sink.connect()` again, and retry **the same `by_topic` batch** until it's written.
-     - Then commit. Records that `decode()` already rejected stay skipped, as today.
+     - **Stay in the consumer group while retrying:** call `consumer.pause(*consumer.assignment())` before the first retry and `consumer.poll(timeout_ms=0)` between retries, then `consumer.resume(...)` after the write succeeds. Otherwise a retry longer than `max_poll_interval_ms` (300 s) gets the consumer evicted.
+     - Then commit. If the commit raises `CommitFailedError` (a rebalance happened), log it and continue: the batch will be redelivered and the writes are idempotent. Records that `decode()` already rejected stay skipped, as today.
+     - Reset the backoff to 1 s after any success.
    - **Kafka startup:** creating `KafkaConsumer` while Kafka is down (`NoBrokersAvailable`) gets the same backoff.
-2. Add `STORE_RETRY_MAX_SECONDS=60` to `.env.example` with a comment. Also add `KAFKA_CONSUMER_GROUP=polymarket-sink`, which the consumer already reads but `.env.example` doesn't list.
-3. Update `streaming/README.md`: a "Restarts and outages" section describing this behaviour and how to verify it.
+2. Add `STORE_RETRY_MAX_SECONDS=60` to `.env.example` with a comment. Also add `KAFKA_CONSUMER_GROUP=polymarket-sink`, which the consumer already reads but `.env.example` doesn't list. Wire both into the shared `x-python.environment` block as `${VAR:-default}`, not a `consumer`-level `environment:` (CONTRACTS §1 "Environment"). Check with `docker compose config consumer | grep -E 'STORE_RETRY|MYSQL_HOST'`.
+3. Update `streaming/README.md`. Rewrite the line that says a failed write makes the process exit and Compose restart it, and add a "Restarts and outages" section describing the new behaviour and how to verify it.
 
 ### Acceptance
 
@@ -69,8 +118,8 @@ docker compose stop cassandra
 docker compose restart consumer; sleep 5; R0=$(docker inspect -f '{{.RestartCount}}' polymarket-consumer)
 sleep 60; docker inspect -f '{{.RestartCount}}' polymarket-consumer               # equals $R0: no crash loop
 docker compose logs --since 70s consumer | grep -c "store not ready"              # 2 or more
-docker compose start cassandra; sleep 90
-docker compose logs --since 90s consumer | grep -E "stores connected|wrote "      # both appear
+docker compose start cassandra; sleep 150
+docker compose logs --since 150s consumer | grep -E "stores connected|wrote "    # both appear
 # Mid-run outage: stop Cassandra while the consumer is running and the puller keeps producing
 docker compose stop cassandra; sleep 45; docker compose ps consumer               # still Up
 docker compose start cassandra; sleep 120
@@ -91,19 +140,22 @@ docker exec polymarket-kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap
 1. **Refactor the discovery loop.** Move the loop out of `cmd_discover` into `find_markets(session, limit, order, max_per_event, exclude_market_ids=(), exclude_event_ids=())`, which returns registry entries. `cmd_discover` calls it with empty exclusions, so its behaviour and output are unchanged.
 2. **Add `--target-active N` to `collect`.** It's an int defaulting to `int(os.getenv("PULLER_MARKETS", "10"))`.
 3. **Rotate in the `Collector`.** After each `refresh_status()`, which runs every `REFRESH_SECONDS` and on the first cycle, count the markets with `status == "active"`. If there are fewer than the target:
-   - Call `find_markets` for the missing number, excluding every `market_id` already in the registry (any status). When the registry's `discovery.max_per_event` is 1, also exclude the `event_id` of every active market.
+   - Call `find_markets` for the missing number, excluding every `market_id` already in the registry (any status). When the registry's `discovery.max_per_event` is 1, also exclude the `event_id` of every market in the registry (any status), so a replacement never comes from an event we've already sampled.
    - Append the new entries to `registry["markets"]`, with `"status": "active"` and `"added_at": utc_iso()`.
    - Start their trade cursor at now minus the interval, the same as at startup.
    - Save the registry atomically (`save_registry`), and log `rotation: added <n> market(s): <ids>`.
    - Log a WARNING and carry on if discovery fails or finds fewer than needed.
-4. **Poll only active markets** for books and trades. Stopped markets stay in the registry, so their history and MySQL rows stay, but they're no longer requested.
+4. **Stop emitting records for stopped markets.** Books and trades are already requested only for active markets (`collect_snapshots` and `collect_trades`). What changes:
+   - `collect_snapshots` no longer writes an invalid "market not trading" record for stopped markets.
+   - `refresh_status` checks only markets that are `active`, so the Gamma calls don't grow with every rotation. A stopped market stays stopped.
+   - Stopped markets stay in the registry, so their history and MySQL rows stay.
    - Write this down in the spec's "Implementation notes", because it changes the earlier "stopped markets stay in the files, marked invalid" behaviour.
    - The loader republishes the registry when the file changes, so MySQL `markets` picks up new markets and the `stopped` status by itself.
-5. **Compose:** change the `puller` command to `collect --interval 30 --outdir data --target-active $${PULLER_MARKETS}`.
+5. **Compose:** change the `puller` command to `collect --interval 30 --outdir data --target-active $${PULLER_MARKETS}`. Move `PULLER_MARKETS: ${PULLER_MARKETS:-10}` into the shared `x-python.environment` block and delete the puller's own `environment:`. Today that block wipes the puller's shared settings (CONTRACTS §1 "Environment"). Check with `docker compose config puller | grep -E 'PULLER_MARKETS|DATA_DIR'`.
 6. **Tests:** `scripts/tests/test_market_rotation.py` (pytest).
    - Monkeypatch `request_json` to serve a small fixture: 3 events with tradeable markets, and the Gamma `/markets/<id>` responses.
    - Test that:
-     - (a) with 2 of 4 registry markets stopped and a target of 4, rotation adds exactly 2 new markets and never a market or event already present
+     - (a) with 2 of 4 registry markets stopped and a target of 4, rotation adds exactly 2 new markets, never a market already in the registry, and (with `max_per_event` 1) never an event already in the registry
      - (b) with nothing stopped, nothing is added and no discovery call is made
      - (c) a discovery error leaves the registry unchanged
      - (d) `cmd_discover` still selects the same markets from the same fixture
@@ -111,7 +163,7 @@ docker exec polymarket-kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap
 ### Acceptance
 
 ```
-docker compose run --rm --no-deps --entrypoint python puller -m pytest -q scripts/tests    # all pass
+docker compose run --rm --no-deps --entrypoint python puller -m pytest -q -p no:cacheprovider scripts/tests    # all pass
 docker compose up -d puller && sleep 90
 docker compose logs --since 90s puller | grep -E "rotation: added|status changed"           # rotation happened (markets are dead today)
 python3 -c "import json;m=json.load(open('data/metadata/markets.json'))['markets'];print(sum(x['status']=='active' for x in m))"   # 10
@@ -136,15 +188,15 @@ docker compose exec mysql sh -c 'mysql -uapp -p"$MYSQL_PASSWORD" polymarket -e "
      - Map its exit code: 0 is `succeeded`, 2 is `nothing-to-score`, 75 is `skipped`, anything else is `failed`.
      - Log one line: `scheduler: run finished status=<status> exit=<code> duration=<s>s next_in=<s>s`.
      - Sleep until the next slot: `SCORER_INTERVAL_MINUTES` minus the duration, and never less than 0.
-   - Handle SIGTERM: run `sleep` in the background, `wait` on it, and `trap 'exit 0' TERM`, so `docker compose stop` takes under 2 s.
+   - Handle SIGTERM: run `sleep` in the background, `wait` on it, and `trap 'exit 0' TERM`, so `docker compose stop` takes under 5 s.
    - A failed run never ends the loop.
 2. **`scheduler` service** in the root `docker-compose.yml`:
-   - Same image, build, user, volumes and environment as R1's `spark-scorer`. Reuse its YAML anchor if R1 defined one; otherwise copy the keys.
+   - `<<: *spark` (R1's anchor; CONTRACTS §1 "Environment"), with **no** service-level `environment:`.
    - **No** `profiles` key, so it's part of the default stack.
    - `container_name: polymarket-scheduler`, `entrypoint: ["scripts/schedule_scorer.sh"]`, `restart: unless-stopped`, `mem_limit: 1500m`
-   - environment `SCORER_INTERVAL_MINUTES` and `SCHEDULER_INITIAL_DELAY_SECONDS` from `.env`
+   - add `SCORER_INTERVAL_MINUTES`, `SCHEDULER_INITIAL_DELAY_SECONDS` and `SCORER_HOURS` as `${VAR:-default}` lines in the `x-spark.environment` block
    - `depends_on` `cassandra-init` and `mysql-migrate` (completed) and `mysql` (healthy)
-3. Add `SCORER_INTERVAL_MINUTES=15` and `SCHEDULER_INITIAL_DELAY_SECONDS=120` to `.env.example`.
+3. Add `SCORER_INTERVAL_MINUTES=15`, `SCHEDULER_INITIAL_DELAY_SECONDS=120` and `SCORER_HOURS=24` to `.env.example`.
 4. Add a "Scheduled runs" section to `spark-jobs/README.md`: one paragraph and the log line format, plus how to change the interval and how to pause the scheduler (`docker compose stop scheduler`). That README is Roshit's file; this one section is allowed.
 
 ### Acceptance
@@ -182,7 +234,7 @@ docker stats --no-stream --format "{{.Name}} {{.MemUsage}}" | grep scheduler    
 2. **`hdfs-archiver` service** in the root `docker-compose.yml`, at the end of `services:`:
    - `<<: *python`, `profiles: ["hadoop"]`, `container_name: polymarket-hdfs-archiver`
    - `command: ["python", "ingestion/archive_hdfs.py"]`
-   - environment `WEBHDFS_URL`, `HDFS_USER` and `HDFS_ARCHIVE_INTERVAL_SECONDS`
+   - no service-level `environment:`: add `WEBHDFS_URL`, `HDFS_USER` and `HDFS_ARCHIVE_INTERVAL_SECONDS` as `${VAR:-default}` lines in the shared `x-python.environment` block (CONTRACTS §1 "Environment")
    - `mem_limit: 256m`, `restart: unless-stopped`
    - `depends_on: hdfs-init: condition: service_completed_successfully`
 3. Add `HDFS_USER=root` and `HDFS_ARCHIVE_INTERVAL_SECONDS=300` to `.env.example`.

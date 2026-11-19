@@ -1,5 +1,7 @@
 # Phase 2 contracts
 
+**Step 0:** this folder must be on `origin/main` before any task starts (see the README).
+
 Every Phase 2 task builds against the names, paths, tables and limits below, so tasks can run in parallel and still fit together. **Don't change a contract in your PR.** If one is wrong or missing, raise it under "Contract questions" in your report and stop if you can't continue (see [`README.md`](README.md)). Only Roshit edits this file.
 
 ## 1. Containers and Compose layout
@@ -31,6 +33,14 @@ The root [`docker-compose.yml`](../../docker-compose.yml) stays the single entry
   - `user: "${UID:-1000}:${GID:-1000}"`, `HOME=/tmp`
   - the same `MYSQL_*`, `CASSANDRA_*` and `KAFKA_*` environment as the `x-python` anchor
 
+### Environment: how to add variables without losing the shared ones
+
+YAML `<<:` merges are shallow. A service that uses `<<: *python` and adds its own `environment:` block **replaces** the anchor's whole environment, so it loses `MYSQL_HOST`, `CASSANDRA_HOST`, `KAFKA_BOOTSTRAP_SERVERS` and `DATA_DIR`. The `puller` service has this bug today: `docker compose config puller` shows only `PULLER_MARKETS`.
+
+- **Python services** (`x-python`): add new variables as lines in the shared `x-python.environment` block, as `NAME: ${NAME:-default}`, and never give such a service its own `environment:` block. Every Python service then gets every variable, which is harmless. S2 moves `PULLER_MARKETS` into the shared block and deletes the puller's own `environment:`.
+- **Spark services:** R1 defines a second anchor, `x-spark: &spark`. It holds the image, build, user, volumes, `mem_limit: 1500m` and a full `environment:` (everything in `x-python.environment` plus the Spark variables). `spark-scorer` and `scheduler` both use `<<: *spark` with no `environment:` of their own. S3 adds its scheduler variables to the `x-spark.environment` block.
+- Check after any change: `docker compose config <service>` must still list `MYSQL_HOST`, `CASSANDRA_HOST` and `KAFKA_BOOTSTRAP_SERVERS`.
+
 ## 2. Environment variables
 
 Add each variable to `.env.example` in the task that introduces it, with a one-line comment. Compose services get container-side values (service names, not `localhost`).
@@ -39,8 +49,8 @@ Add each variable to `.env.example` in the task that introduces it, with a one-l
 |---|---|---|---|---|
 | `SPARK_MASTER` | `local[2]` | `yarn` | R1 | `spark-jobs/submit.sh` |
 | `SPARK_DRIVER_MEMORY` | `1g` | `1g` | R1 | `submit.sh` |
-| `MODEL_DIR` | `data/models` | `hdfs:///polymarket/models` | R1 | Spark job |
-| `FEATURES_DIR` | `data/features` | `hdfs:///polymarket/features` | R1 | Spark job |
+| `MODEL_DIR` | `file:///app/data/models` | `hdfs:///polymarket/models` | R1 | Spark job |
+| `FEATURES_DIR` | `file:///app/data/features` | `hdfs:///polymarket/features` | R1 | Spark job |
 | `HADOOP_CONF_DIR` | `/app/docker/hadoop/conf` (set in Compose for Spark services) | same | R1 | `spark-submit` |
 | `HADOOP_USER_NAME` | `root` | `root` | R1 | `spark-submit`, HDFS clients |
 | `COMPOSE_PROFILES` | *(unset)* | `hadoop` | A2 (documented) | Docker Compose |
@@ -55,6 +65,10 @@ Add each variable to `.env.example` in the task that introduces it, with a one-l
 | `STORE_RETRY_MAX_SECONDS` | `60` | `60` | S1 | `streaming/consumer.py` |
 | `KAFKA_CONSUMER_GROUP` | `polymarket-sink` (already read by the consumer) | same | S1 (documented) | consumer, K2 |
 | `PULLER_MARKETS` | `10` (exists) | `10` | existing; S2 uses it as the active-market target | puller |
+
+Always give `MODEL_DIR` and `FEATURES_DIR` a scheme (`file://` or `hdfs://`). Once `docker/hadoop/conf/core-site.xml` exists, a path without a scheme resolves to HDFS, even in local mode.
+
+The Hadoop and dashboard URLs (`WEBHDFS_URL`, `YARN_RM_URL`) are container-side values. Put them in `.env.example` under a `# Container-side (Compose services)` comment, because the rest of that file is host-side.
 
 On the demo VM, `.env` sets `SPARK_MASTER=yarn`, `COMPOSE_PROFILES=hadoop`, `MODEL_DIR=hdfs:///polymarket/models` and `FEATURES_DIR=hdfs:///polymarket/features`. Nothing else changes.
 
@@ -85,7 +99,7 @@ On the demo VM, `.env` sets `SPARK_MASTER=yarn`, `COMPOSE_PROFILES=hadoop`, `MOD
 | `/polymarket/models/<run_id>/` | Spark job (R1/R2) | `KMeansModel.save()` output for the chosen k |
 | `/spark-logs` | Spark (R2, optional) | Spark event logs |
 
-In local mode the same layout sits under `data/features/<run_id>/` and `data/models/<run_id>/`, which are gitignored because `data/` is.
+In local mode the same layout sits under `file:///app/data/features/<run_id>/` and `file:///app/data/models/<run_id>/`, which is `data/features/` and `data/models/` in the repo. Both are gitignored because `data/` is.
 
 ## 5. MySQL: `model_runs` (new) and `flagged_windows` (unchanged)
 
@@ -132,6 +146,8 @@ CREATE TABLE IF NOT EXISTS model_runs (
 
 **Image** (`docker/spark/Dockerfile`, R1):
 - Based on `FROM apache/spark:3.5.0`, which is already pulled on Roshit's VM. It's Ubuntu 20.04 with **Python 3.8** and Java 11.
+- `ENV PATH=/opt/spark/bin:$PATH`. The base image's PATH doesn't include `spark-submit`.
+- **The user problem:** Compose runs the container as `${UID}:${GID}` (1000 by default), which has no account entry in the image. Hadoop's login on Java 11 then fails at SparkContext start (`LoginException … invalid null input: name`). The image's own `/opt/entrypoint.sh` works around this with libnss-wrapper, but our `entrypoint:` replaces it. So `submit.sh` must start with the same workaround: if `id -un` fails, write a passwd file to `/tmp` and export `LD_PRELOAD=/usr/lib/libnss_wrapper.so NSS_WRAPPER_PASSWD=… NSS_WRAPPER_GROUP=/etc/group`. Copy the `attempt_setup_fake_passwd_entry` function from `/opt/entrypoint.sh` in the image; the library is `/usr/lib/libnss_wrapper.so` (`docker run --rm --entrypoint cat apache/spark:3.5.0 /opt/entrypoint.sh`). Check it with `docker compose run --rm --entrypoint spark-jobs/submit.sh spark-scorer --version`.
 - Python packages: `numpy==1.24.4`, `pandas==2.0.3`, `sqlalchemy>=2.0,<2.1`, `pymysql>=1.1,<1.2`, `cryptography>=42,<44`. These all publish Python 3.8 wheels.
 - Jars baked into `/opt/spark/jars/`, so no `--packages` download at run time:
   - `https://repo1.maven.org/maven2/com/datastax/spark/spark-cassandra-connector-assembly_2.12/3.5.0/spark-cassandra-connector-assembly_2.12-3.5.0.jar`
@@ -157,10 +173,26 @@ CREATE TABLE IF NOT EXISTS model_runs (
 --k-min 2  --k-max 8   elbow search range
 --end YYYY-MM-DDTHH:MM  end of the scored period in UTC (default: now, floored to the window)
 --dry-run        print results; write nothing to MySQL, MODEL_DIR or FEATURES_DIR
---dump-json PATH write {"windows_scored": n, "flagged": [{"market_id", "window_start", "anomaly_score"}], "features": [...]} for parity checks
+--dump-json PATH write the parity file (format below)
 ```
 
+**`--dump-json` format** (both scorers write exactly this):
+
+```
+{"windows_scored": 768,
+ "flagged":  [{"market_id": "123", "window_start": "2026-11-20T14:15:00Z", "anomaly_score": 3.412}, ...],   // sorted by score, descending
+ "features": [{"market_id": "123", "window_start": "2026-11-20T14:15:00Z",
+               "z_log_volume": 0.1, "z_log_trade_count": 0.2, "z_unique_wallets": 0.0,
+               "z_price_volatility": 0.0, "z_abs_price_change": 0.0, "largest_trade_share": 0.0}, ...]}   // every scored window
+```
+
+- Feature values are the 6 `FEATURES`, **before** the global standardisation.
+- `window_start` is UTC in `%Y-%m-%dT%H:%M:%SZ` format.
+- Floats are unrounded.
+- **Parity rule:** `windows_scored` must be equal and every feature within 1e-6. Those are hard requirements, because the features are deterministic. The top-20 overlap of flags (target ≥ 14) depends on k-means initialisation, which differs between Spark and the prototype. Report it, but a miss there isn't a failure.
+
 - **Exit codes:** `0` means succeeded. `1` means failed, with the `model_runs` row set to `failed`. `2` means there was nothing to score: no trades, or no market with enough windows; nothing is written.
+- **Logging:** set the Spark log level to WARN (`spark.sparkContext.setLogLevel("WARN")` plus `--conf spark.ui.showConsoleProgress=false`), so the job's own lines aren't buried.
 - **Last stdout line on success:** `run <run_id> succeeded: engine=<engine> k=<k> windows=<n> flagged=<m>`.
 
 **Elbow rule (deterministic):**
@@ -202,7 +234,9 @@ MAPRED_CONF_yarn_app_mapreduce_am_resource_mb=512
 MAPRED_CONF_yarn_app_mapreduce_am_command___opts=-Xmx400m
 ```
 
-- **Daemon heaps,** set per service as environment variables: `HDFS_NAMENODE_OPTS=-Xmx384m`, `HDFS_DATANODE_OPTS=-Xmx256m`, `YARN_RESOURCEMANAGER_OPTS=-Xmx384m`, `YARN_NODEMANAGER_OPTS=-Xmx384m`, `YARN_TIMELINESERVER_OPTS=-Xmx256m`.
+- **Daemon heaps,** set per service as environment variables: `HDFS_NAMENODE_OPTS=-Xmx384m`, `HDFS_DATANODE_OPTS=-Xmx256m`, `YARN_RESOURCEMANAGER_OPTS=-Xmx384m`, `YARN_NODEMANAGER_OPTS=-Xmx384m`. The history server runs `yarn historyserver`, so give it `YARN_HISTORYSERVER_OPTS=-Xmx256m`, `YARN_TIMELINESERVER_OPTS=-Xmx256m` and `HADOOP_HEAPSIZE_MAX=256m`; whichever one that command reads then applies. Check the running heap with `docker compose exec historyserver sh -c 'ps -o args= -C java'`.
+- **NameNode:** set `CLUSTER_NAME=polymarket` in its `environment:`. The image's `run.sh` exits with "Cluster name not specified" without it. The lab sets it per service, not in `hadoop.env`.
+- **Commands in these images:** the image entrypoint (`/entrypoint.sh`) first turns the `*_CONF_*` variables into XML, then ends with an unquoted `exec $@`. So `command: ["sh", "-c", "a && b"]` gets split into words and breaks. Overriding `entrypoint:` skips the XML step, and then `hdfs` falls back to `file:///`. Put multi-step commands in a script, `docker/hadoop/hdfs-init.sh`, mount it read-only, and use `command: ["/hdfs-init.sh"]` (a single word).
 - **Health checks** use `curl -fs http://localhost:<port>/` on 9870, 9864, 8088, 8042 and 8188. `curl` is in the bde2020 images.
 - **Client config for Spark,** in `docker/hadoop/conf/`, mounted read-only into the Spark services as `HADOOP_CONF_DIR`:
   - `core-site.xml`: `fs.defaultFS=hdfs://namenode:9000`
@@ -225,7 +259,12 @@ Caps are Compose `mem_limit`. The default stack must stay under about 6 GB of ca
 | hdfs-archiver | 256m | `hadoop` |
 
 - **Demo VM:** at least 10 GB of RAM, with 12 GB preferred.
-- **YARN on a 7 GB VM (lean mode, for development only):** first run `docker compose stop puller loader consumer dashboard kafka scheduler`. The Spark job needs only Cassandra, MySQL and Hadoop. Start the services again afterwards.
+- **YARN on a 7 GB VM (lean mode, for development only):** name the services explicitly instead of a bare `up`. A bare `docker compose --profile hadoop up -d` starts everything again.
+  ```
+  docker compose stop puller loader consumer dashboard kafka scheduler 2>/dev/null
+  docker compose --profile hadoop up -d mysql cassandra namenode datanode resourcemanager nodemanager historyserver hdfs-init
+  ```
+  The Spark job needs only Cassandra, MySQL and Hadoop. When you're done, `docker compose --profile hadoop stop namenode datanode resourcemanager nodemanager historyserver` then `docker compose up -d`.
 
 ## 9. Branches, PR titles and preconditions
 
@@ -237,6 +276,7 @@ git fetch origin && test -n "$(git ls-tree --name-only origin/main <path>)" && e
 
 | Task | Branch | PR title | Precondition paths on `origin/main` |
 |---|---|---|---|
+| S0 | `ingestion/trades-api-v2` | `ingestion: collect trades from Data API v2 (S0)` | — |
 | A1 | `sql/model-runs` | `sql: model_runs table and migrate job (A1)` | — |
 | R1 | `spark/mllib-scorer` | `spark: PySpark MLlib K-means scorer and Spark image (R1)` | `sql/03_model_runs.sql` |
 | A2 | `infra/hadoop-profile` | `infra: opt-in Hadoop profile, HDFS + YARN (A2)` | — |
@@ -249,7 +289,7 @@ git fetch origin && test -n "$(git ls-tree --name-only origin/main <path>)" && e
 | S4 | `ingestion/hdfs-archive` | `ingestion: archive processed puller files to HDFS (S4)` | `docker/hadoop/compose.hadoop.yml` |
 | K3 | `dashboard/e2e-runbook` | `dashboard: end-to-end check and demo runbook (K3)` | `spark-jobs/submit.sh`, `docker/hadoop/compose.hadoop.yml` |
 | R3 | `docs/final-brd` | `docs: final business requirements (R3)` | `spark-jobs/score_windows_spark.py` |
-| A3 | `docs/final-diagram` | `docs: final architecture diagram (A3)` | `docker/hadoop/compose.hadoop.yml`, `spark-jobs/submit.sh` |
+| A3 | `docs/final-diagram` | `docs: final architecture diagram (A3)` | `docker/hadoop/compose.hadoop.yml`, `spark-jobs/submit.sh`, `scripts/schedule_scorer.sh`, `ingestion/archive_hdfs.py` |
 | S5 | `docs/debrief` | `docs: project debrief (S5)` | `Assignments/phase-02/deliverables/business-requirements-final.docx` |
 | K4 | `docs/presentation` | `docs: final presentation outline and demo script (K4)` | `docs/demo-runbook.md` |
 

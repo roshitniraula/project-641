@@ -53,13 +53,17 @@ Paste the DDL into `/tmp/model_runs.sql` first. Open the PR only after A1 is on 
 
 ### Steps
 
-1. **Shared code, `spark-jobs/common.py`.** Move `FEATURES`, `mysql_engine()` and `write_mysql()` here from `score_windows_local.py`, written in Python 3.8 syntax (`from datetime import timezone`, `timezone.utc`).
+1. **Shared code, `spark-jobs/common.py`.** Move `FEATURES`, `BROAD_TAGS`, `mysql_engine()`, `category()`, `parse_end_date()` and `write_mysql()` here from `score_windows_local.py`, written in Python 3.8 syntax (`from datetime import timezone`, `timezone.utc`).
    - Add an optional `run_id=None` parameter to `write_mysql`. When it's set, put `"run_id"` into each row's `features` JSON.
    - Change `score_windows_local.py` to import these, and replace its `datetime.UTC` with `timezone.utc`.
    - Add `--end` and `--dump-json` to the pandas scorer with the same meaning as in the Spark job (CONTRACTS §6), so the two can be compared.
-   - Check that `python spark-jobs/score_windows_local.py --source files --data data --dry-run` still prints the same flag count as before your change.
+   - Check the pandas scorer gives the same result as before your change. Run this before and after, with the same fixed `--end` so time doesn't move:
+     ```
+     docker compose run --rm --entrypoint python scorer spark-jobs/score_windows_local.py --source files --data data --end 2026-11-04T00:00 --hours 72 --dry-run
+     ```
+     Before your change `--end` doesn't exist yet, so run the "before" check on `main` with the same window by hand, or compare against the flag count after adding only `--end`.
 
-2. **Image, `docker/spark/Dockerfile`.** Use exactly what CONTRACTS §6 lists: `FROM apache/spark:3.5.0`, `USER root`, the pip pins, and `curl -fL` of the 2 jars into `/opt/spark/jars/`.
+2. **Image, `docker/spark/Dockerfile`.** Use exactly what CONTRACTS §6 lists: `FROM apache/spark:3.5.0`, `USER root`, `ENV PATH=/opt/spark/bin:$PATH`, the pip pins, and `curl -fL` of the 2 jars into `/opt/spark/jars/`. The image already has Python 3.8.10, `flock` and `/usr/lib/libnss_wrapper.so`.
    - Then return to a non-root default and set `WORKDIR /app`.
    - Tag it `polymarket-spark:dev` in Compose.
 
@@ -91,45 +95,50 @@ Paste the DDL into `/tmp/model_runs.sql` first. Open the PR only after A1 is on 
      - Flagged rows: `toPandas()`, then `tz_localize("UTC")` the two timestamp columns, then `common.write_mysql(engine, None, {}, flagged, scored_ids, run_id=run_id)`.
      - Update `model_runs` to `succeeded` with counts, paths and `spark_app_id`. On any exception, update it to `failed` with `error` and exit 1.
    - **engine:** `spark-yarn` if the master starts with `yarn`, else `spark-local`.
-   - **Exit codes and output:** as in CONTRACTS §6. On success, print the top 15 flagged windows like the pandas scorer does, and the contract's last line.
+   - **Exit codes, `--dump-json` format, logging and output:** as in CONTRACTS §6. On success, print the top 15 flagged windows like the pandas scorer does, and the contract's last line.
 
-4. **Launcher, `spark-jobs/submit.sh`.** Exactly as in CONTRACTS §6: the lock, exit 75, local and YARN flags, `exec spark-submit … spark-jobs/score_windows_spark.py "$@"`. Make it executable.
+4. **Launcher, `spark-jobs/submit.sh`.** Exactly as in CONTRACTS §6: the passwd workaround first, then the lock, exit 75, local and YARN flags, `exec spark-submit … spark-jobs/score_windows_spark.py "$@"`. Make it executable. Hold the lock for the whole run (`exec 9>data/locks/scorer.lock; flock -n 9 || { echo 'skipped: another scoring run is in progress'; exit 75; }`) so it's released when the process ends.
 
-5. **Compose service `spark-scorer`.** Settings:
+5. **Compose: an `x-spark: &spark` anchor plus the `spark-scorer` service.** Follow CONTRACTS §1 "Environment": all the variables live in the anchor, and the service has no `environment:` of its own. Settings:
    - `profiles: ["jobs"]`, `image: polymarket-spark:dev`, `build: docker/spark`
    - the Python services' environment, plus `SPARK_MASTER`, `SPARK_DRIVER_MEMORY`, `MODEL_DIR`, `FEATURES_DIR`, `HADOOP_CONF_DIR=/app/docker/hadoop/conf`, `HADOOP_USER_NAME`
    - `user: "${UID:-1000}:${GID:-1000}"`, `HOME=/tmp`, repo mounted at `/app`, `mem_limit: 1500m`
    - `entrypoint: ["spark-jobs/submit.sh"]`
-   - `depends_on` `cassandra-init` (completed), `mysql-migrate` (completed) and `mysql` (healthy)
+   - `depends_on` `cassandra-init` (completed), `mysql-migrate` (completed) and `mysql` (healthy). If you build before A1 is merged, leave `mysql-migrate` out, because Compose rejects a dependency on a service that doesn't exist. Add it when you rebase onto A1.
 
-   Add `SPARK_MASTER`, `SPARK_DRIVER_MEMORY`, `MODEL_DIR` and `FEATURES_DIR` to `.env.example`. `docker/hadoop/conf` may not exist yet; local mode doesn't need it.
+   Add `SPARK_MASTER`, `SPARK_DRIVER_MEMORY`, `MODEL_DIR`, `FEATURES_DIR`, `HADOOP_CONF_DIR` and `HADOOP_USER_NAME` to `.env.example`, with the CONTRACTS §2 defaults (`file:///app/data/...` for the two paths). `docker/hadoop/conf` may not exist yet; local mode doesn't need it.
 
-6. **Parity check, `spark-jobs/parity_check.py A.json B.json`.** It prints `windows_scored` for both, the maximum absolute feature difference per window (matched on `market_id, window_start`), and the overlap of the top 20 flagged windows. Exit 0 when the windows are equal, the feature difference is < 1e-6 and the overlap is ≥ 14.
+6. **Parity check, `spark-jobs/parity_check.py A.json B.json`.** It prints `windows_scored` for both, the maximum absolute feature difference (matched on `market_id, window_start`), and the overlap of the top 20 flagged windows. Exit 0 when the windows are equal and every feature difference is < 1e-6. Print the overlap as information only (CONTRACTS §6 parity rule). Use only the standard library, so it runs in either image.
 
 7. **Docs.** Update `spark-jobs/README.md`: status, how to run, the elbow rule, Python 3.8 and no-UDF rules, and the parity result.
 
 ### Acceptance (paste each result into your report)
 
-Run these with the default stack up and Cassandra holding at least 24 h of trades. If it doesn't, run `python scripts/pull_polymarket.py backfill --hours 24 --outdir data` and let the loader and consumer catch up.
+**Which data to score:** Polymarket retired its trades API on Nov 5 (S0 fixes that), so Cassandra's trades end on 2026-11-05. Until S0 is merged and fresh trades have flowed for a day, score the historical window with `--end 2026-11-04T00:00 --hours 72`. If a run exits 2 (nothing to score), check the window with `docker compose exec cassandra cqlsh -k polymarket -e "SELECT market_id, traded_at FROM trades_by_market LIMIT 5"`, and move `--end` to a period that has trades.
+
+```
+W="--end 2026-11-04T00:00 --hours 72"     # the historical window; use "" once fresh trades exist
+```
 
 ```
 docker compose build spark-scorer                                            # builds polymarket-spark:dev
 docker compose run --rm --entrypoint python3 spark-scorer -c "import sys,numpy,pandas;print(sys.version_info[:2])"   # (3, 8)
-docker compose run --rm spark-scorer --dry-run                               # exits 0; prints the elbow costs, chosen k, flagged windows
-docker compose run --rm spark-scorer                                         # last line: run <uuid> succeeded: engine=spark-local k=<k> ...
+docker compose run --rm --entrypoint spark-jobs/submit.sh spark-scorer --version 2>&1 | grep -m1 version   # spark-submit runs as UID 1000 without a login error
+docker compose run --rm spark-scorer $W --dry-run                            # exits 0; prints the elbow costs, chosen k, flagged windows
+docker compose run --rm spark-scorer $W                                      # last line: run <uuid> succeeded: engine=spark-local k=<k> ...
 docker compose exec mysql sh -c 'mysql -uapp -p"$MYSQL_PASSWORD" polymarket -e "SELECT run_id,status,engine,k,k_source,windows_scored,windows_flagged FROM model_runs ORDER BY started_at DESC LIMIT 1"'   # succeeded, spark-local
 docker compose exec mysql sh -c 'mysql -uapp -p"$MYSQL_PASSWORD" polymarket -e "SELECT COUNT(*) FROM flagged_windows WHERE JSON_EXTRACT(features, \"$.run_id\") IS NOT NULL"'   # equals windows_flagged
 ls data/models/ data/features/                                               # a directory named <run_id> in each
 # Parity: same --end for both
-END=$(date -u +%Y-%m-%dT%H:00)
-docker compose run --rm spark-scorer --dry-run --k 4 --end $END --dump-json data/parity_spark.json
-docker compose run --rm scorer --dry-run --k 4 --end $END --dump-json data/parity_pandas.json
-docker compose run --rm --entrypoint python scorer spark-jobs/parity_check.py data/parity_spark.json data/parity_pandas.json   # exit 0
+END=2026-11-04T00:00                                                         # or the current hour once fresh trades exist
+docker compose run --rm spark-scorer --dry-run --k 4 --end $END --hours 72 --dump-json data/parity_spark.json
+docker compose run --rm scorer --dry-run --k 4 --end $END --hours 72 --dump-json data/parity_pandas.json
+docker compose run --rm --entrypoint python scorer spark-jobs/parity_check.py data/parity_spark.json data/parity_pandas.json   # exit 0; paste the overlap figure too
 mkdir -p data/locks; ( flock data/locks/scorer.lock sleep 20 & ) ; sleep 1; docker compose run --rm spark-scorer --dry-run; echo "exit=$?"   # skipped ... exit=75
 docker compose up -d && docker compose ps                                    # default stack still healthy; no new long-running services
 ```
 
-**Done when** every command above gives the expected result, the dashboard's Flagged windows page shows the Spark run's flags, and the PR is open.
+**Done when** every command above gives the expected result and the PR is open. Add `Human check: open the dashboard's Flagged windows page and confirm the Spark run's flags appear`.
 
 ---
 
@@ -154,14 +163,14 @@ docker compose up -d && docker compose ps                                    # d
 
 ```
 docker compose --profile hadoop ps                                                   # namenode, datanode, resourcemanager, nodemanager, historyserver healthy
-docker compose run --rm spark-scorer                                                 # last line: run <uuid> succeeded: engine=spark-yarn ...
+docker compose run --rm spark-scorer $W                                              # last line: run <uuid> succeeded: engine=spark-yarn ...  ($W as in R1 until fresh trades exist)
 curl -s "http://localhost:8088/ws/v1/cluster/apps?applicationTypes=SPARK&limit=1" | python3 -m json.tool | grep -E '"(state|finalStatus)"'   # FINISHED / SUCCEEDED
 docker compose exec namenode hdfs dfs -ls /polymarket/models /polymarket/features   # a <run_id> directory in each
 docker compose exec mysql sh -c 'mysql -uapp -p"$MYSQL_PASSWORD" polymarket -e "SELECT engine,spark_app_id,status FROM model_runs ORDER BY started_at DESC LIMIT 1"'   # spark-yarn, application_..., succeeded
 docker stats --no-stream --format "{{.Name}} {{.MemUsage}}"                          # paste it; no container at its cap
 ```
 
-**Done when** a YARN run succeeds end to end on the demo VM, and switching `SPARK_MASTER` back to `local[2]` still works.
+**Done when** a YARN run succeeds end to end on the demo VM, and a local run still works with `SPARK_MASTER='local[2]' MODEL_DIR=file:///app/data/models FEATURES_DIR=file:///app/data/features docker compose run --rm spark-scorer`.
 
 ---
 

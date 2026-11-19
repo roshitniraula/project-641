@@ -42,14 +42,16 @@ This covers the Final Presentation and Stakeholder Support rows (20 points each)
 - **Don't edit** `spark-jobs/`, `docker/`, `sql/`, `ingestion/`, `streaming/`, `scripts/pull_polymarket.py`, `docs/course/*` or `docs/proposal/*`.
 - **Every new probe or page must degrade gracefully.** A missing table, an unreachable service or an absent profile shows a clear "not running" or "no runs yet" state, never a stack trace. The default 7 GB stack has no Hadoop.
 - **No new heavy dependencies.** Use stdlib `urllib.request` (with a timeout) for the HDFS and YARN REST calls, so `dashboard/requirements.txt` doesn't change. Keep using `kafka-python` for lag.
-- **Framing:** flags are "statistically unusual, worth review". No "fraud", "manipulation", "precision" or "recall" in UI text. No AI attribution. Never merge into `main`; Roshit reviews.
+- **Framing:** flags are "statistically unusual, worth review". No "fraud", "manipulation", "precision" or "recall" in UI text. No AI attribution. Never merge into `main`; Roshit reviews. Branch and PR mechanics: README "Branches and PRs".
 
 ---
 
 ## K1 (wave 1): Model page for scoring runs
 
-**Branch:** `dashboard/model-page`. **PR title:** `dashboard: Model page for scoring runs (K1)`.
+**Branch:** `Phase2KevinK1`. **PR title:** `dashboard: Model page for scoring runs (K1)`.
 **Precondition:** `sql/03_model_runs.sql` is on `origin/main` (A1 merged).
+
+> **Heads-up (README "Known risks"):** the BRD promises the CRO and CFO monthly KPIs (flags reviewed within 24 h, triage hours, cost), and the dashboard only counts reviewed windows. Not in K1's scope; raise it with Roshit if you have room.
 
 ### Steps
 
@@ -102,7 +104,7 @@ docker compose exec dashboard python dashboard/scripts/seed_dev_data.py --remove
 
 ## K2 (wave 1): Health page for HDFS, YARN, model runs and consumer lag
 
-**Branch:** `dashboard/health-hadoop-spark`. **PR title:** `dashboard: HDFS, YARN, model-run and consumer-lag health (K2)`.
+**Branch:** `Phase2KevinK2`. **PR title:** `dashboard: HDFS, YARN, model-run and consumer-lag health (K2)`.
 **Precondition:** `sql/03_model_runs.sql` is on `origin/main`. Hadoop doesn't need to exist yet: build the probes so they report "not running" without it, then verify them on a Hadoop machine after A2 merges if you can (otherwise record a `Human check:`).
 
 ### Steps
@@ -132,7 +134,7 @@ docker compose exec dashboard python dashboard/scripts/seed_dev_data.py --remove
    - 6 YARN
 
    Add an expander with the YARN apps table and the HDFS detail. Absent Hadoop shows "⚪ Not running", not "🔴 Problem".
-4. **`docker-compose.yml`:** don't give `dashboard` its own `environment:`, because that wipes the shared settings (CONTRACTS §1 "Environment"). Add `WEBHDFS_URL`, `YARN_RM_URL`, `KAFKA_CONSUMER_GROUP` and `SCORER_INTERVAL_MINUTES` as `${VAR:-default}` lines in the shared `x-python.environment` block, skipping any that S1, S3 or A2 already added. Add them to `.env.example` only if they aren't there; on a rebase conflict, keep both sides. Check with `docker compose config dashboard | grep -E 'WEBHDFS_URL|MYSQL_HOST'`.
+4. **`docker-compose.yml`:** don't give `dashboard` its own `environment:`, because that wipes the shared settings (CONTRACTS §1 "Environment"). Add `WEBHDFS_URL`, `YARN_RM_URL`, `KAFKA_CONSUMER_GROUP` and `SCORER_INTERVAL_MINUTES` as `${VAR:-default}` lines in the shared `x-python.environment` block, skipping any that S1, S3 or A2 already added. Add them to `.env.example` only if they aren't there; on a merge conflict, keep both sides. Check with `docker compose config dashboard | grep -E 'WEBHDFS_URL|MYSQL_HOST'`.
 5. **Tests:** add unit tests for the 3 probes with `urllib` / kafka monkeypatched: reachable and OK, reachable and failing, unreachable.
 
 ### Acceptance
@@ -152,8 +154,10 @@ Add an AppTest for `views/health.py` with the probes monkeypatched to "unreachab
 
 ## K3 (wave 2): End-to-end check and demo runbook
 
-**Branch:** `dashboard/e2e-runbook`. **PR title:** `dashboard: end-to-end check and demo runbook (K3)`.
+**Branch:** `Phase2KevinK3`. **PR title:** `dashboard: end-to-end check and demo runbook (K3)`.
 **Precondition:** `spark-jobs/submit.sh` and `docker/hadoop/compose.hadoop.yml` are on `origin/main`. Run the final checks on the demo VM (≥10 GB; see the README's Open items for which VM).
+
+> **Heads-up (README "Known risks"):** the demo VM isn't named yet, and K3 has no 7 GB fallback. If no ≥10 GB VM exists, report `blocked` and ask Roshit before improvising one.
 
 ### Steps
 
@@ -198,8 +202,10 @@ Then follow the runbook's live demo path start to finish. Paste the timings and 
 
 ## K4 (wave 3): Final presentation outline and demo script
 
-**Branch:** `docs/presentation`. **PR title:** `docs: final presentation outline and demo script (K4)`.
+**Branch:** `Phase2KevinK4`. **PR title:** `docs: final presentation outline and demo script (K4)`.
 **Precondition:** `docs/demo-runbook.md` is on `origin/main` (K3 merged).
+
+> **Heads-up (README "Known risks"):** the deck (step 5) is optional here, but the presentation is worth 20 points. Agree with the team who builds the slides and by when. The Phase 1 question-storm notes haven't been located; ask Roshit.
 
 ### Steps
 

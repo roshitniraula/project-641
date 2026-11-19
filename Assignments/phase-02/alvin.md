@@ -36,14 +36,14 @@ Last, you produce the final architecture diagram (the Architecture Design row, 2
 - **Don't edit** other services' blocks, `spark-jobs/`, `dashboard/`, `ingestion/`, `streaming/`, `scripts/`, `docs/course/*` or `docs/proposal/*`.
 - **The default `docker compose up -d` must not start any Hadoop container,** and its memory caps must not grow beyond what CONTRACTS §8 lists.
 - **Never delete or recreate a volume** (`down -v`) to test a migration. The point of A1 is that existing data survives.
-- No AI attribution. Never merge into `main`; Roshit reviews.
+- No AI attribution. Never merge into `main`; Roshit reviews. Branch and PR mechanics: README "Branches and PRs".
 
 ---
 
 ## A1 (wave 0): `model_runs` table and migrate job
 
-**Branch:** `sql/model-runs`. **PR title:** `sql: model_runs table and migrate job (A1)`.
-**Precondition:** none. Start from the latest `origin/main`.
+**Branch:** `Phase2AlvinA1`. **PR title:** `sql: model_runs table and migrate job (A1)`.
+**Precondition:** none. Create the branch with the README recipe.
 
 ### Steps
 
@@ -84,8 +84,8 @@ docker compose exec mysql sh -c 'mysql -uapp -p"$MYSQL_PASSWORD" polymarket -e "
 
 ## A2 (wave 1): Opt-in Hadoop profile (HDFS + YARN)
 
-**Branch:** `infra/hadoop-profile`. **PR title:** `infra: opt-in Hadoop profile, HDFS + YARN (A2)`.
-**Precondition:** none. This doesn't depend on A1, but if A1 isn't merged yet, rebase onto it before opening the PR.
+**Branch:** `Phase2AlvinA2`. **PR title:** `infra: opt-in Hadoop profile, HDFS + YARN (A2)`.
+**Precondition:** none. This doesn't depend on A1, but if A1 isn't merged yet, merge `origin/main` again once it is, before opening the PR.
 
 ### Steps
 
@@ -142,7 +142,7 @@ docker compose --profile hadoop up hdfs-init; echo "exit=$?"   # exit=0 again: i
 
 ## A3 (wave 3): Final architecture diagram
 
-**Branch:** `docs/final-diagram`. **PR title:** `docs: final architecture diagram (A3)`.
+**Branch:** `Phase2AlvinA3`. **PR title:** `docs: final architecture diagram (A3)`.
 **Precondition:** `docker/hadoop/compose.hadoop.yml`, `spark-jobs/submit.sh`, `scripts/schedule_scorer.sh` and `ingestion/archive_hdfs.py` are all on `origin/main` (CONTRACTS §9), so you draw what was actually built.
 
 ### Steps
@@ -163,6 +163,7 @@ docker compose --profile hadoop up hdfs-init; echo "exit=$?"   # exit=0 again: i
      - downstream: analysts (dashboard queue), investigations and legal (trace to raw trades), CRO and CFO (KPIs), CFTC
    - **Framing note:** "flags are statistically unusual windows for human review, not evidence of manipulation".
    - The OPEN box today lists k, REST vs WebSocket, and category. Remove k (settled by the 2026-11-19 elbow-rule decision in `STATUS.md`). Keep REST vs WebSocket and category, because no decision settles them; don't resolve them on your own.
+   - Heads-up (README "Known risks"): no dashboard view shows the CRO/CFO KPIs yet. Draw that touchpoint as what actually exists (KPIs reported from the review data), not a dashboard page.
 2. Export `architecture-final.svg` and `architecture-final.png` alongside it. Roshit's VM has no draw.io, Inkscape or rsvg-convert.
    - **If draw.io desktop is installed:** `drawio -x -f svg` and `-f png`.
    - **Otherwise, SVG:** start from `Assignments/architecture-phase-01-v2.svg` (hand-written SVG) and edit it as text to match the new .drawio. Keep its arrowhead markers, boundary panels and legend style.

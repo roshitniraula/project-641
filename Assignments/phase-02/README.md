@@ -8,11 +8,11 @@ Use a capable model for these runs. The briefs were written and cold-read tested
 
 ## Step 0: before any task starts
 
-1. **This folder must be on `main`.** Every task branches from `origin/main`, so the briefs, contracts and report logs have to be there first. Check:
+1. **The docs branch must be on GitHub.** This folder lives on the branch `17NovPhase2Reqs`, which is docs only and is never merged on its own. Every task branch starts from it (see "Branches and PRs" below). Check:
    ```
-   git fetch origin && test -n "$(git ls-tree --name-only origin/main Assignments/phase-02/CONTRACTS.md)" && echo READY || echo BLOCKED
+   git fetch origin && git rev-parse --verify -q origin/17NovPhase2Reqs >/dev/null && echo READY || echo BLOCKED
    ```
-   If this prints BLOCKED, stop and tell your human that Roshit still has to push and merge `17NovPhase2Reqs`.
+   If this prints BLOCKED, stop and tell your human that Roshit still has to push `17NovPhase2Reqs`.
 2. **Run as yourself, on your own VM.** Commits and PRs must be credited to the teammate who owns the task, because peer review counts it. Check that `git config user.email` and `gh auth status` show *your* account. If they show someone else's, stop and tell your human.
 3. **Start the stack** if it's down: `docker compose up -d`, then `docker compose ps`. On Roshit's VM it had been stopped for 3 weeks.
 
@@ -49,7 +49,7 @@ Rubric: [`docs/course/rubric-phase2.docx`](../../docs/course/rubric-phase2.docx)
 
 | Teammate | Area | Brief | Tasks |
 |---|---|---|---|
-| Roshit | ML layer (Spark MLlib), final BRD; reviews every PR | [`roshit.md`](roshit.md) | R1, R2, R3 |
+| Roshit | ML layer (Spark MLlib), final BRD; reviews teammates' PRs | [`roshit.md`](roshit.md) | R1, R2, R3 |
 | Alvin | Storage: `model_runs` table, Hadoop profile, final diagram | [`alvin.md`](alvin.md) | A1, A2, A3 |
 | Slava | Trades API v2, streaming hardening, market rotation, scheduler, HDFS archive, debrief | [`slava.md`](slava.md) | S0, S1, S2, S3, S4, S5 |
 | Kevin | Dashboard, end-to-end check, demo runbook, presentation lead | [`kevin.md`](kevin.md) | K1, K2, K3, K4 |
@@ -60,13 +60,13 @@ The waves are the schedule. **The gate is each task's precondition command** (ea
 
 | Wave | Dates | Tasks | Gate to the next wave |
 |---|---|---|---|
-| 0 | Nov 19–21 | Step 0 (this folder merged), A1 (`model_runs` table), S0 (trades API v2) | A1 and S0 merged |
+| 0 | Nov 19–21 | Step 0 (`17NovPhase2Reqs` pushed), A1 (`model_runs` table), S0 (trades API v2) | A1 and S0 merged |
 | 1 | Nov 20–24 | R1, A2, S1, S2, K1, K2 | R1 and A2 merged |
 | 2 | Nov 24–27 | R2, S3, S4, K3 | Full pipeline runs on YARN on the demo VM |
 | 3 | Nov 27–Dec 1 | R3, A3, S5, K4 | Dry run of the presentation, Dec 1 |
 | Submit | Dec 2, 6 pm CT | Upload the BRD, diagram and debrief; present | — |
 
-Roshit reviews and merges. Wave 1 is six PRs, so open each one as soon as its acceptance passes instead of batching.
+Every task is its own PR into `main`, opened as soon as its acceptance passes, never batched: the next task's precondition (often someone else's) waits for that merge. Wave 1 is six PRs.
 
 ## What your agent reads, in this order
 
@@ -80,8 +80,8 @@ Roshit reviews and merges. Wave 1 is six PRs, so open each one as soon as its ac
 
 1. **Stay in scope.** Edit only the files your brief allows. Never edit `docs/course/*` or `docs/proposal/*`.
 2. **Don't change a contract.** If `CONTRACTS.md` looks wrong or missing something, write it under "Contract questions" in your report, mark the task `blocked` if you can't continue, and stop. Roshit updates the contract.
-3. **One branch per task**, using the branch name in your brief, created from the latest `origin/main`. Rebase on `origin/main` before opening the PR.
-4. **Never merge into `main`.** Push your branch, open a PR, and Roshit reviews it.
+3. **One branch per task**, named `Phase2<Name><Task>` as in your brief (for example `Phase2AlvinA1`), created with the recipe in "Branches and PRs" below. Never reuse one task's branch for the next task.
+4. **Never merge into `main` yourself.** Push your branch and open a PR into `main`. Roshit reviews and merges teammates' PRs; any one teammate reviews and approves Roshit's (see "Reviews").
 5. **No AI attribution** in commits or PRs: no `Co-Authored-By`, no "Generated with" lines.
 6. **Verify before claiming.** Every "done" needs the acceptance commands' real output in your report. If a check fails, say so and paste the failure.
 7. **Leave shared state alone.** Don't run `docker compose down -v` or delete volumes, `data/` or other people's branches.
@@ -118,6 +118,59 @@ git commit -m "<area>: <task-id> <what this turn did>"     # e.g. "spark: R1 por
 - Commit only the files you touched. Never use `git add -A` on a tree with `.env` or `data/` changes.
 - Push the branch when the task's acceptance passes, then open the PR, using the PR title from your brief. Also push at the end of each working session, so the team can see progress.
 - Also add a row to the Log table in `STATUS.md` when you create the branch, when you open its PR and when it merges (the existing workflow rule).
+
+## Branches and PRs
+
+`17NovPhase2Reqs` is the docs branch: these briefs, the contracts and the report logs. It changes no code and is never merged on its own; the docs reach `main` with the first task PR that merges. Task dependencies still go through `main`: a precondition is always checked on `origin/main`.
+
+**Create a task branch** (only after its precondition passes):
+```
+git fetch origin
+git checkout -b Phase2AlvinA1 origin/17NovPhase2Reqs     # your branch name from the brief
+git merge --no-edit origin/main                           # pull in every task merged so far
+git push -u origin Phase2AlvinA1
+```
+
+**Before opening the PR, and whenever Roshit announces a contract change,** bring the branch up to date with both:
+```
+git fetch origin
+git merge --no-edit origin/17NovPhase2Reqs               # latest briefs and contracts
+git merge --no-edit origin/main                           # latest merged tasks
+```
+Use merge, not rebase, so pushed branches are never rewritten. On a conflict:
+- `docker-compose.yml`, `.env.example`: keep both sides, except never add a variable that's already present (CONTRACTS §1).
+- `Assignments/phase-02/reports/<name>.md`, `STATUS.md` Log: keep both sides' entries, in time order. Your own earlier task may not be merged yet, so your log can conflict with itself; that's expected.
+- Anything else: stop and ask your human.
+
+**Open the PR into `main`** with the title from your brief:
+```
+gh pr create --base main --head Phase2AlvinA1 --title "sql: model_runs table and migrate job (A1)" --body "<what changed; link to your report entry with the acceptance results>"
+```
+- The first task PR to merge also carries this docs folder. Reviewers of that PR can skip `Assignments/phase-02/`; it was reviewed on `17NovPhase2Reqs`.
+- Review fixes go on the same branch: commit, push, and the PR updates itself.
+- After the PR merges, start your next task from the recipe above; don't continue on the merged branch.
+
+**Contract changes:** only Roshit edits `CONTRACTS.md` and the briefs, on `17NovPhase2Reqs`. He pushes, posts in the team chat, and every open task branch merges `origin/17NovPhase2Reqs` again.
+
+## Reviews
+
+- Roshit reviews and merges every teammate's PR.
+- Roshit's own PRs (R1, R2, R3) need an approving review from any one teammate, whoever is free first, before Roshit merges them. Request it with `gh pr edit <n> --add-reviewer <login>` (`Herve321`, `viacheslav-sotov`, `kevinonomah`) and post in the team chat.
+- A reviewer runs at least one acceptance command from the brief, or reads the report entry's pasted output, before approving.
+
+## Known risks, flagged for their owners
+
+Not fixed in the briefs on purpose. Each owner decides; the briefs point back here.
+
+| Risk | Who it affects | What to watch |
+|---|---|---|
+| **No demo VM named yet.** Roshit's VM has 7 GB; YARN plus the full stack needs at least 10 GB | Roshit (names it), R2, K3, K4 | If no teammate has ≥10 GB, the live YARN demo has no machine. R2 has a 7 GB lean mode (CONTRACTS §8); K3 doesn't. Settle this by Nov 21. |
+| **The final BRD may not fit one page.** The Phase 1 BRD is about 1,150 words with 3 tables; R3 adds requirements and targets about 550 words plus one table | Roshit (R3), Slava (S5 waits on the .docx) | Decide early what to cut (§2 detail, sources, KPIs into the ROI table) so S5 isn't held up |
+| **The slide deck is optional in K4.** The Final Presentation row is 20 points | Kevin (K4), every presenter | Agree who builds the slides and by when; the outline alone isn't a deck |
+| **No executive KPI view.** The BRD promises the CRO and CFO monthly KPIs (flags reviewed within 24 h, triage hours, cost); the dashboard only counts reviewed windows | Kevin (K1/K2), Alvin (A3 draws the CRO/CFO interaction), Roshit (R3) | Either show a small KPI view, or have the BRD and diagram say the KPIs are reported from the review data, so the Stakeholder Support row isn't over-claimed |
+| **`STATUS.md` Next up lists only A1 in wave 0.** S0 is also wave 0, and the most urgent | Slava (S0), Roshit | Treat S0 as wave 0 regardless |
+| **Uneven load.** Slava has 6 tasks; the others have 3–4. Peer review grades equal contribution | Everyone | Rebalance (for example S5) if Slava falls behind |
+| **Phase 1 question-storm notes not located** | Kevin (K4 Q&A), Roshit (open item) | K4's Q&A prep builds on them |
 
 ## Open items
 

@@ -32,6 +32,8 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-11-19 | The Phase 2 demo runs on a teammate's VM with at least 10 GB RAM (which VM: to be named) | Roshit (approved 2026-11-19) | Spark on YARN plus the full stack doesn't fit a 7 GB VM with no swap |
 | 2026-11-19 | Phase 2 split: Roshit ML layer + final BRD; Alvin `model_runs`, Hadoop profile + final diagram; Slava consumer retry, market rotation, scheduler, HDFS archive + debrief; Kevin dashboard Model/health pages, end-to-end check, runbook + presentation lead | Roshit (approved 2026-11-19) | Keeps each owner's area and spreads paperwork so everyone can present their part. Briefs in `Assignments/phase-02/` |
 | 2026-11-19 | Agents working Phase 2 tasks append a report entry to `Assignments/phase-02/reports/<name>.md` and commit after every turn | Roshit (approved 2026-11-19) | A visible, per-turn record of progress and verification |
+| 2026-11-19 | Phase 2 branching: `17NovPhase2Reqs` is a docs-only branch that is never merged on its own. Each task gets its own branch `Phase2<Name><Task>` (e.g. `Phase2AlvinA1`), created from `origin/17NovPhase2Reqs` with `origin/main` merged in, and its own PR into `main`. Merge, not rebase | Roshit (approved 2026-11-19) | The docs change no code; one PR per task lets cross-person dependencies (A1 → R1, K1, K2; A2 → R2, S4, K3; R1 → S3, K3) land as soon as they pass. Supersedes the `<area>/…` names in the Phase 2 briefs |
+| 2026-11-19 | Reviews: Roshit reviews and merges teammates' PRs; any one teammate approves Roshit's own PRs before he merges them | Roshit (approved 2026-11-19) | No one approves their own work |
 
 ## Log
 
@@ -57,6 +59,7 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-10-28 | `dashboard/demo-polish` | Roshit | checkout | Supersedes `dashboard/pipeline-view`: puller-files stage and per-stage counts on the Pipeline health page, "not evidence of manipulation" copy on the overview, `mem_limit` caps for a 7 GB VM with no swap, v2 architecture diagram. Verified live: 2,014 files, 17,203 Kafka messages, 8,925 Cassandra trades; 6 dashboard tests pass |
 | 2026-10-28 | `dashboard/demo-polish` (#15) | Roshit | merged | Merged into `main` (row added 2026-11-19; it was missing) |
 | 2026-11-19 | `17NovPhase2Reqs` | Roshit | checkout | Phase 2 work order: mission, contracts, one brief and report log per teammate in `Assignments/phase-02/`. Branch name kept as requested, an exception to the `<area>/…` rule |
+| 2026-11-19 | `17NovPhase2Reqs` | Roshit | update | Per-task branches `Phase2<Name><Task>` from this docs branch, PR per task into `main`, teammate approval for Roshit's PRs; known risks flagged to their owners in the Phase 2 README |
 
 ## Next up
 
@@ -75,8 +78,8 @@ Phase 1 catch-up (due Oct 28), in merge order:
 
 Phase 2 (due Dec 2, 6 pm CT). Briefs, contracts and waves: [`Assignments/phase-02/`](Assignments/phase-02/README.md).
 
-- [ ] Wave 0: A1 `sql/model-runs` (Alvin)
-- [ ] Wave 1: R1 `spark/mllib-scorer` (Roshit), A2 `infra/hadoop-profile` (Alvin), S1 `streaming/consumer-retry` (Slava), S2 `ingestion/market-rotation` (Slava), K1 `dashboard/model-page` (Kevin), K2 `dashboard/health-hadoop-spark` (Kevin)
-- [ ] Wave 2: R2 `spark/yarn-submit` (Roshit), S3 `infra/scheduler` (Slava), S4 `ingestion/hdfs-archive` (Slava), K3 `dashboard/e2e-runbook` (Kevin)
+- [ ] Wave 0: A1 `Phase2AlvinA1` (Alvin)
+- [ ] Wave 1: R1 `Phase2RoshitR1` (Roshit), A2 `Phase2AlvinA2` (Alvin), S1 `Phase2SlavaS1` (Slava), S2 `Phase2SlavaS2` (Slava), K1 `Phase2KevinK1` (Kevin), K2 `Phase2KevinK2` (Kevin)
+- [ ] Wave 2: R2 `Phase2RoshitR2` (Roshit), S3 `Phase2SlavaS3` (Slava), S4 `Phase2SlavaS4` (Slava), K3 `Phase2KevinK3` (Kevin)
 - [ ] Wave 3: R3 final BRD (Roshit), A3 final diagram (Alvin), S5 debrief (Slava), K4 presentation (Kevin); dry run Dec 1
 - [ ] Open: name the demo VM (≥10 GB RAM); confirm what was submitted for Phase 1 on Oct 28

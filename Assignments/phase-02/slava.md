@@ -41,14 +41,16 @@ Your tasks make the platform run on its own and survive restarts. That's the "ev
   - never drop a valid record because a store is down
   - keep the existing skip-bad-records behaviour for records that can never be written
 - **Don't change the file format** of the puller's JSONL records or the registry's existing fields. Adding fields is fine.
-- **Framing:** a flag is "statistically unusual, worth review", never manipulation. No AI attribution. Never merge into `main`; Roshit reviews.
+- **Framing:** a flag is "statistically unusual, worth review", never manipulation. No AI attribution. Never merge into `main`; Roshit reviews. Branch and PR mechanics: README "Branches and PRs".
 
 ---
 
 ## S0 (wave 0, urgent): Collect trades from Data API v2
 
-**Branch:** `ingestion/trades-api-v2`. **PR title:** `ingestion: collect trades from Data API v2 (S0)`.
+**Branch:** `Phase2SlavaS0`. **PR title:** `ingestion: collect trades from Data API v2 (S0)`.
 **Precondition:** none (Step 0 in the README still applies). Start as soon as you can: R1's live data, S3 and K3 all need fresh trades.
+
+> **Heads-up (README "Known risks"):** `STATUS.md` Next up lists only A1 in wave 0, but S0 is wave 0 too. You also carry 6 tasks; if you fall behind, ask Roshit to move S5.
 
 ### What v2 looks like (checked 2026-11-19)
 
@@ -91,7 +93,7 @@ Then backfill a day of history for the scorer: `docker compose run --rm --no-dep
 
 ## S1 (wave 1): Consumer retries store connections instead of crash-looping
 
-**Branch:** `streaming/consumer-retry`. **PR title:** `streaming: retry store connections instead of crash-looping (S1)`.
+**Branch:** `Phase2SlavaS1`. **PR title:** `streaming: retry store connections instead of crash-looping (S1)`.
 **Precondition:** none.
 
 ### Steps
@@ -132,7 +134,7 @@ docker exec polymarket-kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap
 
 ## S2 (wave 1): The puller replaces markets that stop trading
 
-**Branch:** `ingestion/market-rotation`. **PR title:** `ingestion: replace markets that stop trading (S2)`.
+**Branch:** `Phase2SlavaS2`. **PR title:** `ingestion: replace markets that stop trading (S2)`.
 **Precondition:** none.
 
 ### Steps
@@ -177,7 +179,7 @@ docker compose exec mysql sh -c 'mysql -uapp -p"$MYSQL_PASSWORD" polymarket -e "
 
 ## S3 (wave 2): Scheduled Spark scoring
 
-**Branch:** `infra/scheduler`. **PR title:** `infra: scheduled Spark scoring (S3)`.
+**Branch:** `Phase2SlavaS3`. **PR title:** `infra: scheduled Spark scoring (S3)`.
 **Precondition:** `spark-jobs/submit.sh` is on `origin/main` (R1 merged).
 
 ### Steps
@@ -217,7 +219,7 @@ docker stats --no-stream --format "{{.Name}} {{.MemUsage}}" | grep scheduler    
 
 ## S4 (wave 2): Archive processed puller files to HDFS
 
-**Branch:** `ingestion/hdfs-archive`. **PR title:** `ingestion: archive processed puller files to HDFS (S4)`.
+**Branch:** `Phase2SlavaS4`. **PR title:** `ingestion: archive processed puller files to HDFS (S4)`.
 **Precondition:** `docker/hadoop/compose.hadoop.yml` is on `origin/main` (A2 merged), and the `hadoop` profile runs on your machine. Use lean mode on a 7 GB VM; see CONTRACTS §8.
 
 ### Steps
@@ -259,8 +261,8 @@ docker compose start namenode
 
 ## S5 (wave 3): Project debrief (½ page)
 
-**Branch:** `docs/debrief`. **PR title:** `docs: project debrief (S5)`.
-**Precondition:** `Assignments/phase-02/deliverables/business-requirements-final.docx` is on `origin/main`. That means the build is finished, so the debrief can be honest about all of it.
+**Branch:** `Phase2SlavaS5`. **PR title:** `docs: project debrief (S5)`.
+**Precondition:** `Assignments/phase-02/deliverables/business-requirements-final.docx` is on `origin/main`. Heads-up: R3 has a page-length risk (README "Known risks"), so this may land late; draft from the sources early. That means the build is finished, so the debrief can be honest about all of it.
 
 ### Steps
 

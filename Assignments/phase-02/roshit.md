@@ -1,6 +1,6 @@
 # Roshit: ML layer (Spark MLlib) and the final BRD
 
-**Owner:** Roshit (`roshitniraula`). Area: `spark-jobs/`, `docker/spark/`, the BRD. Roshit also reviews and merges every teammate's PR.
+**Owner:** Roshit (`roshitniraula`). Area: `spark-jobs/`, `docker/spark/`, the BRD. Roshit also reviews and merges every teammate's PR; any one teammate approves Roshit's own (README "Reviews").
 **Tasks:** R1 (wave 1), R2 (wave 2), R3 (wave 3).
 **Report log:** [`reports/roshit.md`](reports/roshit.md).
 
@@ -38,13 +38,13 @@ The same code must run in Spark local mode on a 7 GB VM and on YARN under the Ha
   - flagged rows written on the driver
 - **Keep `score_windows_local.py` and the `scorer` service working.** They're the reference and the fallback.
 - **Framing:** a flag is "statistically unusual, worth review", never manipulation. No precision or recall claims.
-- No AI attribution. Never merge your own PR into `main` without reviewing the diff yourself as reviewer.
+- No AI attribution. Never merge your own PR into `main` until a teammate has approved it (README "Reviews"). Branch and PR mechanics: README "Branches and PRs".
 
 ---
 
 ## R1 (wave 1): PySpark MLlib scorer and Spark image
 
-**Branch:** `spark/mllib-scorer`. **PR title:** `spark: PySpark MLlib K-means scorer and Spark image (R1)`.
+**Branch:** `Phase2RoshitR1`. **PR title:** `spark: PySpark MLlib K-means scorer and Spark image (R1)`.
 **Precondition:** `sql/03_model_runs.sql` is on `origin/main` (A1). If it isn't there yet, you may build and test with the DDL from CONTRACTS §5, applied by hand:
 ```
 docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" polymarket' < /tmp/model_runs.sql
@@ -104,7 +104,7 @@ Paste the DDL into `/tmp/model_runs.sql` first. Open the PR only after A1 is on 
    - the Python services' environment, plus `SPARK_MASTER`, `SPARK_DRIVER_MEMORY`, `MODEL_DIR`, `FEATURES_DIR`, `HADOOP_CONF_DIR=/app/docker/hadoop/conf`, `HADOOP_USER_NAME`
    - `user: "${UID:-1000}:${GID:-1000}"`, `HOME=/tmp`, repo mounted at `/app`, `mem_limit: 1500m`
    - `entrypoint: ["spark-jobs/submit.sh"]`
-   - `depends_on` `cassandra-init` (completed), `mysql-migrate` (completed) and `mysql` (healthy). If you build before A1 is merged, leave `mysql-migrate` out, because Compose rejects a dependency on a service that doesn't exist. Add it when you rebase onto A1.
+   - `depends_on` `cassandra-init` (completed), `mysql-migrate` (completed) and `mysql` (healthy). If you build before A1 is merged, leave `mysql-migrate` out, because Compose rejects a dependency on a service that doesn't exist. Add it when you merge `origin/main` after A1 lands.
 
    Add `SPARK_MASTER`, `SPARK_DRIVER_MEMORY`, `MODEL_DIR`, `FEATURES_DIR`, `HADOOP_CONF_DIR` and `HADOOP_USER_NAME` to `.env.example`, with the CONTRACTS §2 defaults (`file:///app/data/...` for the two paths). `docker/hadoop/conf` may not exist yet; local mode doesn't need it.
 
@@ -144,10 +144,12 @@ docker compose up -d && docker compose ps                                    # d
 
 ## R2 (wave 2): Run the scorer on YARN with HDFS output
 
-**Branch:** `spark/yarn-submit`. **PR title:** `spark: run the scorer on YARN with HDFS output (R2)`.
+**Branch:** `Phase2RoshitR2`. **PR title:** `spark: run the scorer on YARN with HDFS output (R2)`.
 **Precondition:** `spark-jobs/score_windows_spark.py` and `docker/hadoop/compose.hadoop.yml` are both on `origin/main`.
 - **Machine:** the demo VM (`free -g` total ≥ 10), or a 7 GB VM in lean mode (CONTRACTS §8).
 - If neither is available, write a `blocked` entry naming the missing machine and stop.
+
+> **Heads-up (README "Known risks"):** the demo VM isn't named yet, and R2 needs it (or lean mode). Naming it is your open item, due Nov 21.
 
 ### Steps
 
@@ -176,8 +178,10 @@ docker stats --no-stream --format "{{.Name}} {{.MemUsage}}"                     
 
 ## R3 (wave 3): Final business requirements (1 page, Word)
 
-**Branch:** `docs/final-brd`. **PR title:** `docs: final business requirements (R3)`.
+**Branch:** `Phase2RoshitR3`. **PR title:** `docs: final business requirements (R3)`.
 **Precondition:** `spark-jobs/score_windows_spark.py` is on `origin/main`.
+
+> **Heads-up (README "Known risks"):** the Phase 1 BRD is ~1,150 words with 3 tables, against a ~550-word, one-page target. Plan the cuts before writing; S5 waits on your .docx. The BRD promises CRO/CFO KPIs that no dashboard view shows yet; say where they come from.
 
 ### Steps
 

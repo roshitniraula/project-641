@@ -1,8 +1,8 @@
 # Phase 2 contracts
 
-**Step 0:** this folder must be on `origin/main` before any task starts (see the README).
+**Step 0:** the docs branch `17NovPhase2Reqs` must be on GitHub before any task starts. Task branches start from it and merge in `origin/main` (see the README, "Branches and PRs").
 
-Every Phase 2 task builds against the names, paths, tables and limits below, so tasks can run in parallel and still fit together. **Don't change a contract in your PR.** If one is wrong or missing, raise it under "Contract questions" in your report and stop if you can't continue (see [`README.md`](README.md)). Only Roshit edits this file.
+Every Phase 2 task builds against the names, paths, tables and limits below, so tasks can run in parallel and still fit together. **Don't change a contract in your PR.** If one is wrong or missing, raise it under "Contract questions" in your report and stop if you can't continue (see [`README.md`](README.md)). Only Roshit edits this file, on `17NovPhase2Reqs`; open task branches pick changes up by merging that branch again.
 
 ## 1. Containers and Compose layout
 
@@ -27,7 +27,7 @@ The root [`docker-compose.yml`](../../docker-compose.yml) stays the single entry
   - Hadoop: `docker/hadoop/compose.hadoop.yml`, `docker/hadoop/hadoop.env`, `docker/hadoop/conf/*.xml`
   - Spark: `docker/spark/Dockerfile`
   - The root file adds `include: [docker/hadoop/compose.hadoop.yml]` at the top level (A2).
-- **Shared-file edits:** add your service block at the end of `services:` in the root file. If a rebase conflicts in `docker-compose.yml` or `.env.example`, keep both sides, **except** never add a variable that's already present: a duplicate key in an `environment:` block makes `docker compose config` fail. Skip any variable another task already added.
+- **Shared-file edits:** add your service block at the end of `services:` in the root file. If a merge conflicts in `docker-compose.yml` or `.env.example`, keep both sides, **except** never add a variable that's already present: a duplicate key in an `environment:` block makes `docker compose config` fail. Skip any variable another task already added.
 - **Image builds:** `polymarket-spark:dev` is built from `docker/spark/Dockerfile` and runs like the Python services:
   - repo mounted at `/app`, `working_dir: /app`
   - `user: "${UID:-1000}:${GID:-1000}"`, `HOME=/tmp`
@@ -268,7 +268,7 @@ Caps are Compose `mem_limit`. The default stack must stay under about 6 GB of ca
 
 ## 9. Branches, PR titles and preconditions
 
-Create each branch from the latest `origin/main`. A task may start only when its precondition passes. Check one with:
+Create each branch with the recipe in the README ("Branches and PRs"): from `origin/17NovPhase2Reqs`, then merge `origin/main`. Every PR targets `main`. A task may start only when its precondition passes on `origin/main`. Check one with:
 
 ```
 git fetch origin && test -n "$(git ls-tree --name-only origin/main <path>)" && echo READY || echo BLOCKED
@@ -276,21 +276,21 @@ git fetch origin && test -n "$(git ls-tree --name-only origin/main <path>)" && e
 
 | Task | Branch | PR title | Precondition paths on `origin/main` |
 |---|---|---|---|
-| S0 | `ingestion/trades-api-v2` | `ingestion: collect trades from Data API v2 (S0)` | — |
-| A1 | `sql/model-runs` | `sql: model_runs table and migrate job (A1)` | — |
-| R1 | `spark/mllib-scorer` | `spark: PySpark MLlib K-means scorer and Spark image (R1)` | `sql/03_model_runs.sql` |
-| A2 | `infra/hadoop-profile` | `infra: opt-in Hadoop profile, HDFS + YARN (A2)` | — |
-| S1 | `streaming/consumer-retry` | `streaming: retry store connections instead of crash-looping (S1)` | — |
-| S2 | `ingestion/market-rotation` | `ingestion: replace markets that stop trading (S2)` | — |
-| K1 | `dashboard/model-page` | `dashboard: Model page for scoring runs (K1)` | `sql/03_model_runs.sql` |
-| K2 | `dashboard/health-hadoop-spark` | `dashboard: HDFS, YARN, model-run and consumer-lag health (K2)` | `sql/03_model_runs.sql` |
-| R2 | `spark/yarn-submit` | `spark: run the scorer on YARN with HDFS output (R2)` | `spark-jobs/score_windows_spark.py`, `docker/hadoop/compose.hadoop.yml` |
-| S3 | `infra/scheduler` | `infra: scheduled Spark scoring (S3)` | `spark-jobs/submit.sh` |
-| S4 | `ingestion/hdfs-archive` | `ingestion: archive processed puller files to HDFS (S4)` | `docker/hadoop/compose.hadoop.yml` |
-| K3 | `dashboard/e2e-runbook` | `dashboard: end-to-end check and demo runbook (K3)` | `spark-jobs/submit.sh`, `docker/hadoop/compose.hadoop.yml` |
-| R3 | `docs/final-brd` | `docs: final business requirements (R3)` | `spark-jobs/score_windows_spark.py` |
-| A3 | `docs/final-diagram` | `docs: final architecture diagram (A3)` | `docker/hadoop/compose.hadoop.yml`, `spark-jobs/submit.sh`, `scripts/schedule_scorer.sh`, `ingestion/archive_hdfs.py` |
-| S5 | `docs/debrief` | `docs: project debrief (S5)` | `Assignments/phase-02/deliverables/business-requirements-final.docx` |
-| K4 | `docs/presentation` | `docs: final presentation outline and demo script (K4)` | `docs/demo-runbook.md` |
+| S0 | `Phase2SlavaS0` | `ingestion: collect trades from Data API v2 (S0)` | — |
+| A1 | `Phase2AlvinA1` | `sql: model_runs table and migrate job (A1)` | — |
+| R1 | `Phase2RoshitR1` | `spark: PySpark MLlib K-means scorer and Spark image (R1)` | `sql/03_model_runs.sql` |
+| A2 | `Phase2AlvinA2` | `infra: opt-in Hadoop profile, HDFS + YARN (A2)` | — |
+| S1 | `Phase2SlavaS1` | `streaming: retry store connections instead of crash-looping (S1)` | — |
+| S2 | `Phase2SlavaS2` | `ingestion: replace markets that stop trading (S2)` | — |
+| K1 | `Phase2KevinK1` | `dashboard: Model page for scoring runs (K1)` | `sql/03_model_runs.sql` |
+| K2 | `Phase2KevinK2` | `dashboard: HDFS, YARN, model-run and consumer-lag health (K2)` | `sql/03_model_runs.sql` |
+| R2 | `Phase2RoshitR2` | `spark: run the scorer on YARN with HDFS output (R2)` | `spark-jobs/score_windows_spark.py`, `docker/hadoop/compose.hadoop.yml` |
+| S3 | `Phase2SlavaS3` | `infra: scheduled Spark scoring (S3)` | `spark-jobs/submit.sh` |
+| S4 | `Phase2SlavaS4` | `ingestion: archive processed puller files to HDFS (S4)` | `docker/hadoop/compose.hadoop.yml` |
+| K3 | `Phase2KevinK3` | `dashboard: end-to-end check and demo runbook (K3)` | `spark-jobs/submit.sh`, `docker/hadoop/compose.hadoop.yml` |
+| R3 | `Phase2RoshitR3` | `docs: final business requirements (R3)` | `spark-jobs/score_windows_spark.py` |
+| A3 | `Phase2AlvinA3` | `docs: final architecture diagram (A3)` | `docker/hadoop/compose.hadoop.yml`, `spark-jobs/submit.sh`, `scripts/schedule_scorer.sh`, `ingestion/archive_hdfs.py` |
+| S5 | `Phase2SlavaS5` | `docs: project debrief (S5)` | `Assignments/phase-02/deliverables/business-requirements-final.docx` |
+| K4 | `Phase2KevinK4` | `docs: final presentation outline and demo script (K4)` | `docs/demo-runbook.md` |
 
 Paperwork deliverables go in `Assignments/phase-02/deliverables/`.

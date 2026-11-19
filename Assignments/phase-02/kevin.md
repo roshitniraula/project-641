@@ -53,11 +53,11 @@ This covers the Final Presentation and Stakeholder Support rows (20 points each)
 
 ### Steps
 
-1. **`config.py`:** add `model_runs_table` (environment variable `MODEL_RUNS_TABLE`, default `model_runs`).
+1. **`config.py`:** add `model_runs_table` (environment variable `MODEL_RUNS_TABLE`, default `model_runs`). Add `MODEL_RUNS_TABLE=model_runs` to `.env.example`.
 2. **`db.py`:** add `fetch_model_runs(engine, settings, limit=50) -> pd.DataFrame`.
    - It reads the CONTRACTS §5 columns, newest `started_at` first, and parses the `elbow` and `cluster_shares` JSON. It works on MySQL and SQLite.
    - If the table doesn't exist, it returns an empty frame with those columns instead of raising.
-   - Include `model_runs` in `table_stats` when it exists.
+   - `table_stats` already counts every table. Make its "latest" column show the newest `started_at` for `model_runs`.
 3. **`state.py`:** add a cached `model_runs()`, using the same TTL pattern as `flagged`.
 4. **`views/model.py`,** registered in `app.py` as "Model", after "Flagged windows":
    - **KPI row:** last run status and its age; engine (`spark-local` or `spark-yarn`) and `spark_app_id`; chosen k and `k_source`; windows scored and flagged in the last run.
@@ -65,34 +65,38 @@ This covers the Final Presentation and Stakeholder Support rows (20 points each)
    - **Cluster shares bar chart.** Mark the clusters below 5% as "small: windows here are measured against the nearest large cluster".
    - **Run history table:** started, duration, status, engine, k, flagged, `model_path`, and `error` for failed runs. Add a selector to pick which run the charts show.
    - **Empty state:** "No scoring runs yet. Run `docker compose run --rm spark-scorer` or wait for the scheduler."
-5. **`views/overview.py` or the market drill-down:** when a flagged window's `features` JSON has `run_id`, show it, with a link or hint to the Model page.
-6. **`views/review.py`:** rename the metric "Spot-check precision" to **"Reviewer agreement rate"**, and reword the caption that says "precision figure" to "agreement rate". This is a framing rule from AGENTS.md: we don't claim precision. The calculation stays.
+5. **Show `run_id` on flagged windows.** Today `db._expand_features` keeps only the known numeric feature keys and drops `features`, so `run_id` never reaches a view. Change it to also keep `run_id` as a string column (null when absent). Then show it in the market drill-down's window detail, with a hint to the Model page.
+6. **Framing wording.** This is a rule from AGENTS.md: we don't claim precision or recall. The calculations stay; only the words change.
+   - In `views/review.py`, rename every "precision" to **"reviewer agreement rate"**: the docstring, the section comment, the metric label, the caption and the Markdown export line.
+   - Rename "Recall sanity check" in the docstring to "Known-event check".
+   - Make the same change in the pages table in `dashboard/README.md`.
 7. **`scripts/seed_dev_data.py`:** also seed 3 `model_runs` rows: 2 `succeeded` (one `spark-local`, one `spark-yarn`) and 1 `failed`, with realistic `elbow` and `cluster_shares` JSON.
-   - Their `run_id`s start with `dev-` and are exactly 36 characters long.
+   - Their `run_id`s start with `dev-` and are exactly 36 characters long. Put the first succeeded run's `run_id` into the `features` of a few seeded flagged windows.
    - `--remove` deletes them too.
-   - Create the table only if it's missing, with the same columns as CONTRACTS §5, so SQLite dev works.
-8. **`tests/test_db.py`:** add tests for `fetch_model_runs` covering a missing table (empty frame), JSON parsing, and newest-first order. Use SQLite, as the existing tests do.
+   - **On MySQL, don't create `model_runs`.** `mysql-migrate` owns it, with its CHECK constraints. If it's missing, print a warning and skip the runs. Create it only on SQLite, with the CONTRACTS §5 columns.
+   - **Store real JSON, not a quoted string.** Check with `SELECT JSON_TYPE(elbow) FROM model_runs WHERE run_id LIKE 'dev-%'`, which should print `ARRAY`. The existing seed's `features` handling is the thing to check.
+8. **Tests.**
+   - `tests/test_db.py`: add tests for `fetch_model_runs` covering a missing table (empty frame), JSON parsing and newest-first order, and for `run_id` surviving `_expand_features`. Use SQLite, as the existing tests do.
+   - New `tests/test_pages.py`, using Streamlit's built-in `streamlit.testing.v1.AppTest` (in the image) so rendering is proven without a browser. Run `AppTest.from_file("views/model.py")` against a seeded SQLite `DATABASE_URL` and against an empty one. Assert no exception in either, and that the seeded run is shown and the empty state appears.
 9. **`dashboard/README.md`:** add the Model page to the pages table.
 
 ### Acceptance
 
+Run Python in the container (README rule 8): the host has no pytest or streamlit.
+
 ```
-cd dashboard && python -m pytest -q && cd ..                                 # all pass, including the new tests
+docker compose run --rm --no-deps -w /app/dashboard --entrypoint python dashboard -m pytest -q -p no:cacheprovider   # all pass, including test_pages.py
 docker compose up -d && docker compose exec dashboard python dashboard/scripts/seed_dev_data.py
+docker compose exec mysql sh -c 'mysql -uapp -p"$MYSQL_PASSWORD" polymarket -e "SELECT run_id, JSON_TYPE(elbow) FROM model_runs WHERE run_id LIKE \"dev-%\""'   # 3 rows, ARRAY
 curl -fs http://localhost:8501/ >/dev/null && echo UP                        # UP
 docker compose logs --since 2m dashboard | grep -ci traceback                # 0
-grep -rniE "precision|recall|fraud|manipulat" dashboard/views/ | grep -vi "not evidence of manipulation" || echo CLEAN   # CLEAN
+grep -rniE "precision|recall|fraud|manipulat" dashboard/views/ dashboard/README.md | grep -vi "not evidence of manipulation" || echo CLEAN   # CLEAN
 docker compose exec dashboard python dashboard/scripts/seed_dev_data.py --remove
 ```
 
-Then open http://localhost:8501, go to the Model page, and describe in your report what it shows: the seeded runs, the elbow chart with the chosen k marked, and the cluster shares. Then check the page against a database **without** `model_runs`:
+`curl` only fetches the page shell, and Streamlit runs a page's code only when a browser opens it. That's why `test_pages.py` (AppTest) is the rendering proof. Add `Human check: open http://localhost:8501 → Model with seeded data and confirm the elbow chart marks k`.
 
-```
-DATABASE_URL=sqlite:////tmp/empty.db streamlit run dashboard/app.py --server.port 8599 --server.headless true &
-sleep 8; curl -fs http://localhost:8599/ >/dev/null && echo UP; kill %1   # UP, and the Model page shows the empty state
-```
-
-**Done when** the tests pass, the page renders seeded runs and the empty state, and the PR is open.
+**Done when** the tests (including AppTest for both the seeded and the empty database) pass, and the PR is open.
 
 ---
 
@@ -103,7 +107,7 @@ sleep 8; curl -fs http://localhost:8599/ >/dev/null && echo UP; kill %1   # UP, 
 
 ### Steps
 
-1. **`config.py`:** add `webhdfs_url` (`WEBHDFS_URL`, default `http://namenode:9870`), `yarn_rm_url` (`YARN_RM_URL`, default `http://resourcemanager:8088`) and `kafka_consumer_group` (`KAFKA_CONSUMER_GROUP`, default `polymarket-sink`).
+1. **`config.py`:** add `webhdfs_url` (`WEBHDFS_URL`, default `http://namenode:9870`), `yarn_rm_url` (`YARN_RM_URL`, default `http://resourcemanager:8088`), `kafka_consumer_group` (`KAFKA_CONSUMER_GROUP`, default `polymarket-sink`) and `scorer_interval_minutes` (`SCORER_INTERVAL_MINUTES`, default 15).
 2. **`sources.py`:** add 3 probes returning `Probe`. A connection error or timeout (3 s) gives `reachable=False` with the summary "not running (opt-in `hadoop` profile)".
    - **`probe_hdfs`:**
      - GET `{webhdfs}/jmx?qry=Hadoop:service=NameNode,name=FSNamesystemState`, giving capacity used/total, live DataNodes and total files.
@@ -113,7 +117,7 @@ sleep 8; curl -fs http://localhost:8599/ >/dev/null && echo UP; kill %1   # UP, 
      - GET `{rm}/ws/v1/cluster/metrics` for active nodes and available memory.
      - GET `{rm}/ws/v1/cluster/apps?applicationTypes=SPARK&limit=5` for the last 5 Spark apps (id, state, finalStatus, elapsed time).
      - `ok` means at least 1 active node.
-   - **`probe_consumer_lag`:** with kafka-python, read the committed offsets of `kafka_consumer_group` for the 3 topics (`KafkaAdminClient.list_consumer_group_offsets`) and the end offsets.
+   - **`probe_consumer_lag`:** with kafka-python, read the committed offsets of `kafka_consumer_group` for the 3 topics, and the end offsets. The image has kafka-python **3.0.11**, where the admin method is `KafkaAdminClient.list_group_offsets` (there's no `list_consumer_group_offsets`). Check its signature first with `docker compose run --rm --no-deps --entrypoint python dashboard -c "from kafka import KafkaAdminClient as A; help(A.list_group_offsets)"`. End offsets come from `KafkaConsumer.end_offsets`, as `probe_kafka` already does.
      - The summary is "lag N messages", per topic in detail.
      - `ok` when total lag is under 1,000.
      - If the group has no offsets yet, say so.
@@ -123,24 +127,24 @@ sleep 8; curl -fs http://localhost:8599/ >/dev/null && echo UP; kill %1   # UP, 
    - 1b Consumer lag
    - 2 Cassandra
    - 3 MySQL
-   - 4 Spark model runs, from `model_runs`: the last run's status, engine and age. `ok` if the last succeeded run is less than 2 × `SCORER_INTERVAL_MINUTES` (default 15) old.
+   - 4 Spark model runs, from `model_runs`: the last run's status, engine and age. 🟢 if the last succeeded run is less than 2 × `scorer_interval_minutes` old. ⚪ "no runs yet" if the table is empty or missing. 🔴 otherwise.
    - 5 HDFS
    - 6 YARN
 
    Add an expander with the YARN apps table and the HDFS detail. Absent Hadoop shows "⚪ Not running", not "🔴 Problem".
-4. **`docker-compose.yml`:** add `WEBHDFS_URL`, `YARN_RM_URL` and `KAFKA_CONSUMER_GROUP` to the `dashboard` service environment, as `${VAR:-default}`. Add them to `.env.example` only if A2 or S1 hasn't already; if they have, keep both on rebase.
+4. **`docker-compose.yml`:** don't give `dashboard` its own `environment:`, because that wipes the shared settings (CONTRACTS §1 "Environment"). Add `WEBHDFS_URL`, `YARN_RM_URL`, `KAFKA_CONSUMER_GROUP` and `SCORER_INTERVAL_MINUTES` as `${VAR:-default}` lines in the shared `x-python.environment` block, skipping any that S1, S3 or A2 already added. Add them to `.env.example` only if they aren't there; on a rebase conflict, keep both sides. Check with `docker compose config dashboard | grep -E 'WEBHDFS_URL|MYSQL_HOST'`.
 5. **Tests:** add unit tests for the 3 probes with `urllib` / kafka monkeypatched: reachable and OK, reachable and failing, unreachable.
 
 ### Acceptance
 
 ```
-cd dashboard && python -m pytest -q && cd ..                       # all pass
+docker compose run --rm --no-deps -w /app/dashboard --entrypoint python dashboard -m pytest -q -p no:cacheprovider   # all pass
 docker compose up -d                                                # default stack, no Hadoop
 docker compose restart dashboard && sleep 15 && curl -fs http://localhost:8501/ >/dev/null && echo UP
 docker compose logs --since 1m dashboard | grep -ci traceback       # 0
 ```
 
-On the Pipeline health page, without Hadoop: HDFS and YARN show "⚪ Not running", and Consumer lag shows a number. Describe that in your report. With the Hadoop profile up, on the demo VM or in lean mode: HDFS and YARN show 🟢 and the YARN table lists Spark apps. If you can't test with Hadoop yet, write a `Human check:` line for the K3 run.
+Add an AppTest for `views/health.py` with the probes monkeypatched to "unreachable", and assert the HDFS and YARN rows read "⚪ Not running". Add `Human check: open the Pipeline health page and confirm HDFS and YARN show ⚪ Not running and Consumer lag shows a number`. With the Hadoop profile up, on the demo VM or in lean mode: HDFS and YARN show 🟢 and the YARN table lists Spark apps. If you can't test with Hadoop yet, write a `Human check:` line for the K3 run.
 
 **Done when** the tests pass, the page degrades cleanly without Hadoop, and the PR is open.
 

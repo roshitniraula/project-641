@@ -1,0 +1,228 @@
+# Slava: streaming hardening, market rotation, scheduling, HDFS archive and the debrief
+
+**Owner:** Slava (Viacheslav Sotov, GitHub `viacheslav-sotov`). Area: `streaming/`, `ingestion/`, the puller's market selection, the scheduler.
+**Tasks:** S1 and S2 (wave 1), S3 and S4 (wave 2), S5 (wave 3).
+**Report log:** [`reports/slava.md`](reports/slava.md).
+
+## Read first, in this order
+
+1. [`AGENTS.md`](../../AGENTS.md), [`README.md`](README.md) in this folder, [`CONTRACTS.md`](CONTRACTS.md): §1, §2, §4, §6 (the `submit.sh` exit codes) and §8 matter most here.
+2. [`streaming/README.md`](../../streaming/README.md) and [`streaming/consumer.py`](../../streaming/consumer.py).
+3. [`ingestion/README.md`](../../ingestion/README.md) and [`ingestion/producer.py`](../../ingestion/producer.py), the loader.
+4. [`scripts/pull_polymarket.py`](../../scripts/pull_polymarket.py): `cmd_discover`, `is_tradeable`, `registry_entry`, and the `Collector` class (`run_cycle`, `refresh_status`). Also read [`docs/polymarket-data-puller-spec.md`](../../docs/polymarket-data-puller-spec.md).
+
+## The problem
+
+The pipeline works, but it's fragile and doesn't run by itself. Two things broke on Roshit's VM this week:
+
+- The consumer **crash-loops** when Cassandra isn't up yet. `Sink()` throws `cassandra.UnresolvableContactPoints`, and Docker restarts it forever.
+- The puller's markets **died**: 7 of the 10 picked in October now return "market not trading". `refresh_status()` marks them stopped but never replaces them, so the data dries up.
+
+Phase 2 also needs **scheduled jobs**, one of the course topics: the Spark scorer must run every 15 minutes without anyone typing a command. And the raw puller files should be **archived in HDFS** on the Hadoop profile.
+
+Your tasks make the platform run on its own and survive restarts. That's the "event streaming" and "integration" part of the Platform Complexity row, and what the live demo depends on.
+
+## Hard rules
+
+- **You may edit:**
+  - `streaming/**`, `ingestion/**`
+  - `scripts/pull_polymarket.py` and `scripts/tests/**`. Roshit owns the puller and grants this for S2 only.
+  - `scripts/schedule_scorer.sh` (new, S3)
+  - `docs/polymarket-data-puller-spec.md` (its "Implementation notes" section only)
+  - your own service blocks in `docker-compose.yml`: the `puller` command line (S2), `scheduler` (S3), `hdfs-archiver` (S4), and `mem_limit` on `consumer`
+  - your variables in `.env.example`
+  - `Assignments/phase-02/deliverables/debrief.*` (S5)
+  - your report, and your rows in `STATUS.md`
+- **Don't edit** `spark-jobs/`, `docker/spark/`, `docker/hadoop/`, `sql/`, `dashboard/`, `docs/course/*` or `docs/proposal/*`.
+- **Keep the consumer at-least-once and idempotent:**
+  - commit Kafka offsets only after the batch is written
+  - never drop a valid record because a store is down
+  - keep the existing skip-bad-records behaviour for records that can never be written
+- **Don't change the file format** of the puller's JSONL records or the registry's existing fields. Adding fields is fine.
+- **Framing:** a flag is "statistically unusual, worth review", never manipulation. No AI attribution. Never merge into `main`; Roshit reviews.
+
+---
+
+## S1 (wave 1): Consumer retries store connections instead of crash-looping
+
+**Branch:** `streaming/consumer-retry`. **PR title:** `streaming: retry store connections instead of crash-looping (S1)`.
+**Precondition:** none.
+
+### Steps
+
+1. In `streaming/consumer.py`:
+   - **Connect with backoff.** Give `Sink` a `connect()` method that opens Cassandra (`Cluster(...).connect(keyspace)` plus the prepared statements) and MySQL (create the engine and run `SELECT 1`).
+     - On any exception, log `store not ready (<type>: <msg>); retrying in <n>s` at WARNING and sleep: 1, 2, 4 … seconds, capped at `STORE_RETRY_MAX_SECONDS` (default 60).
+     - Retry forever, and log `stores connected` once it succeeds.
+   - **Retry failed writes.** In the main loop, if `sink.write(by_topic)` raises a store error, don't commit, and don't let the process die.
+     - Log the failure, back off with the same schedule, call `sink.connect()` again, and retry **the same `by_topic` batch** until it's written.
+     - Then commit. Records that `decode()` already rejected stay skipped, as today.
+   - **Kafka startup:** creating `KafkaConsumer` while Kafka is down (`NoBrokersAvailable`) gets the same backoff.
+2. Add `STORE_RETRY_MAX_SECONDS=60` to `.env.example` with a comment. Also add `KAFKA_CONSUMER_GROUP=polymarket-sink`, which the consumer already reads but `.env.example` doesn't list.
+3. Update `streaming/README.md`: a "Restarts and outages" section describing this behaviour and how to verify it.
+
+### Acceptance
+
+```
+docker compose up -d && sleep 60 && docker compose ps consumer                    # Up
+docker compose stop cassandra
+docker compose restart consumer; sleep 5; R0=$(docker inspect -f '{{.RestartCount}}' polymarket-consumer)
+sleep 60; docker inspect -f '{{.RestartCount}}' polymarket-consumer               # equals $R0: no crash loop
+docker compose logs --since 70s consumer | grep -c "store not ready"              # 2 or more
+docker compose start cassandra; sleep 90
+docker compose logs --since 90s consumer | grep -E "stores connected|wrote "      # both appear
+# Mid-run outage: stop Cassandra while the consumer is running and the puller keeps producing
+docker compose stop cassandra; sleep 45; docker compose ps consumer               # still Up
+docker compose start cassandra; sleep 120
+docker exec polymarket-kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group polymarket-sink   # LAG 0 (or falling) on every partition
+```
+
+**Done when** all of the above match and the PR is open.
+
+---
+
+## S2 (wave 1): The puller replaces markets that stop trading
+
+**Branch:** `ingestion/market-rotation`. **PR title:** `ingestion: replace markets that stop trading (S2)`.
+**Precondition:** none.
+
+### Steps
+
+1. **Refactor the discovery loop.** Move the loop out of `cmd_discover` into `find_markets(session, limit, order, max_per_event, exclude_market_ids=(), exclude_event_ids=())`, which returns registry entries. `cmd_discover` calls it with empty exclusions, so its behaviour and output are unchanged.
+2. **Add `--target-active N` to `collect`.** It's an int defaulting to `int(os.getenv("PULLER_MARKETS", "10"))`.
+3. **Rotate in the `Collector`.** After each `refresh_status()`, which runs every `REFRESH_SECONDS` and on the first cycle, count the markets with `status == "active"`. If there are fewer than the target:
+   - Call `find_markets` for the missing number, excluding every `market_id` already in the registry (any status). When the registry's `discovery.max_per_event` is 1, also exclude the `event_id` of every active market.
+   - Append the new entries to `registry["markets"]`, with `"status": "active"` and `"added_at": utc_iso()`.
+   - Start their trade cursor at now minus the interval, the same as at startup.
+   - Save the registry atomically (`save_registry`), and log `rotation: added <n> market(s): <ids>`.
+   - Log a WARNING and carry on if discovery fails or finds fewer than needed.
+4. **Poll only active markets** for books and trades. Stopped markets stay in the registry, so their history and MySQL rows stay, but they're no longer requested.
+   - Write this down in the spec's "Implementation notes", because it changes the earlier "stopped markets stay in the files, marked invalid" behaviour.
+   - The loader republishes the registry when the file changes, so MySQL `markets` picks up new markets and the `stopped` status by itself.
+5. **Compose:** change the `puller` command to `collect --interval 30 --outdir data --target-active $${PULLER_MARKETS}`.
+6. **Tests:** `scripts/tests/test_market_rotation.py` (pytest).
+   - Monkeypatch `request_json` to serve a small fixture: 3 events with tradeable markets, and the Gamma `/markets/<id>` responses.
+   - Test that:
+     - (a) with 2 of 4 registry markets stopped and a target of 4, rotation adds exactly 2 new markets and never a market or event already present
+     - (b) with nothing stopped, nothing is added and no discovery call is made
+     - (c) a discovery error leaves the registry unchanged
+     - (d) `cmd_discover` still selects the same markets from the same fixture
+
+### Acceptance
+
+```
+docker compose run --rm --no-deps --entrypoint python puller -m pytest -q scripts/tests    # all pass
+docker compose up -d puller && sleep 90
+docker compose logs --since 90s puller | grep -E "rotation: added|status changed"           # rotation happened (markets are dead today)
+python3 -c "import json;m=json.load(open('data/metadata/markets.json'))['markets'];print(sum(x['status']=='active' for x in m))"   # 10
+sleep 60; docker compose logs --since 60s puller | grep -E "cycle [0-9]+: [0-9]+/[0-9]+ snapshots valid" | tail -1   # 10/10 (or close; quiet books may be invalid)
+docker compose exec mysql sh -c 'mysql -uapp -p"$MYSQL_PASSWORD" polymarket -e "SELECT status, COUNT(*) FROM markets GROUP BY status"'   # active 10, stopped >= 7
+```
+
+**Done when** the tests pass, the live registry is back to 10 active markets, and the PR is open.
+
+---
+
+## S3 (wave 2): Scheduled Spark scoring
+
+**Branch:** `infra/scheduler`. **PR title:** `infra: scheduled Spark scoring (S3)`.
+**Precondition:** `spark-jobs/submit.sh` is on `origin/main` (R1 merged).
+
+### Steps
+
+1. **`scripts/schedule_scorer.sh`** (bash, executable):
+   - Sleep `SCHEDULER_INITIAL_DELAY_SECONDS` (default 120). Then loop forever:
+     - Record the start time and run `spark-jobs/submit.sh --hours "${SCORER_HOURS:-24}"`.
+     - Map its exit code: 0 is `succeeded`, 2 is `nothing-to-score`, 75 is `skipped`, anything else is `failed`.
+     - Log one line: `scheduler: run finished status=<status> exit=<code> duration=<s>s next_in=<s>s`.
+     - Sleep until the next slot: `SCORER_INTERVAL_MINUTES` minus the duration, and never less than 0.
+   - Handle SIGTERM: run `sleep` in the background, `wait` on it, and `trap 'exit 0' TERM`, so `docker compose stop` takes under 2 s.
+   - A failed run never ends the loop.
+2. **`scheduler` service** in the root `docker-compose.yml`:
+   - Same image, build, user, volumes and environment as R1's `spark-scorer`. Reuse its YAML anchor if R1 defined one; otherwise copy the keys.
+   - **No** `profiles` key, so it's part of the default stack.
+   - `container_name: polymarket-scheduler`, `entrypoint: ["scripts/schedule_scorer.sh"]`, `restart: unless-stopped`, `mem_limit: 1500m`
+   - environment `SCORER_INTERVAL_MINUTES` and `SCHEDULER_INITIAL_DELAY_SECONDS` from `.env`
+   - `depends_on` `cassandra-init` and `mysql-migrate` (completed) and `mysql` (healthy)
+3. Add `SCORER_INTERVAL_MINUTES=15` and `SCHEDULER_INITIAL_DELAY_SECONDS=120` to `.env.example`.
+4. Add a "Scheduled runs" section to `spark-jobs/README.md`: one paragraph and the log line format, plus how to change the interval and how to pause the scheduler (`docker compose stop scheduler`). That README is Roshit's file; this one section is allowed.
+
+### Acceptance
+
+```
+SCORER_INTERVAL_MINUTES=3 SCHEDULER_INITIAL_DELAY_SECONDS=10 docker compose up -d scheduler
+sleep 420; docker compose logs scheduler | grep "scheduler: run finished"         # 2 or more lines; status=succeeded (or nothing-to-score if Cassandra is empty)
+docker compose exec mysql sh -c 'mysql -uapp -p"$MYSQL_PASSWORD" polymarket -e "SELECT started_at,status,engine FROM model_runs ORDER BY started_at DESC LIMIT 3"'   # new rows about 3 min apart
+docker compose run --rm spark-scorer --dry-run; echo "exit=$?"                    # exit=75 if it overlaps a scheduled run, else 0. Run it during a run to show the lock
+time docker compose stop scheduler                                                # real < 5s
+docker compose up -d scheduler                                                    # back to the defaults from .env (15 min)
+docker stats --no-stream --format "{{.Name}} {{.MemUsage}}" | grep scheduler      # under 1.5 GiB during a run
+```
+
+**Done when** the scheduler runs on its own in the default stack, overlapping runs are skipped and never doubled, and the PR is open.
+
+---
+
+## S4 (wave 2): Archive processed puller files to HDFS
+
+**Branch:** `ingestion/hdfs-archive`. **PR title:** `ingestion: archive processed puller files to HDFS (S4)`.
+**Precondition:** `docker/hadoop/compose.hadoop.yml` is on `origin/main` (A2 merged), and the `hadoop` profile runs on your machine. Use lean mode on a 7 GB VM; see CONTRACTS §8.
+
+### Steps
+
+1. **`ingestion/archive_hdfs.py`** (Python 3.11, `requests` only, which the image already has):
+   - Arguments: `--data` (default `$DATA_DIR`), `--once`, and `--interval` (default `$HDFS_ARCHIVE_INTERVAL_SECONDS` or 300).
+   - Each pass:
+     - List `data/outbox/processed/*.jsonl` and group the files by UTC date of their mtime, giving `dt=YYYY-MM-DD`.
+     - For each date, call WebHDFS `LISTSTATUS` on `/polymarket/raw/dt=<date>`; a 404 means it's empty, so `MKDIRS` it.
+     - Upload each file that isn't listed yet with the two-step `CREATE`: a PUT to `WEBHDFS_URL/webhdfs/v1/<path>?op=CREATE&overwrite=false&user.name=$HDFS_USER` with `allow_redirects=False`, then a PUT of the file body to the `Location` header (the DataNode).
+     - Log `archive: uploaded <n> file(s), <bytes> bytes; <m> already archived`.
+   - Never delete or move local files.
+   - On a connection error, log it and try again next pass; the process doesn't exit.
+2. **`hdfs-archiver` service** in the root `docker-compose.yml`, at the end of `services:`:
+   - `<<: *python`, `profiles: ["hadoop"]`, `container_name: polymarket-hdfs-archiver`
+   - `command: ["python", "ingestion/archive_hdfs.py"]`
+   - environment `WEBHDFS_URL`, `HDFS_USER` and `HDFS_ARCHIVE_INTERVAL_SECONDS`
+   - `mem_limit: 256m`, `restart: unless-stopped`
+   - `depends_on: hdfs-init: condition: service_completed_successfully`
+3. Add `HDFS_USER=root` and `HDFS_ARCHIVE_INTERVAL_SECONDS=300` to `.env.example`.
+4. Update `ingestion/README.md` with an "HDFS archive" section: what's archived, where (CONTRACTS §4), and how to verify it.
+
+### Acceptance
+
+```
+docker compose --profile hadoop up -d hdfs-archiver && sleep 120
+docker compose logs hdfs-archiver | grep "archive: uploaded" | tail -2           # the first pass uploads many; later passes upload only new files
+ls data/outbox/processed/*.jsonl | wc -l                                          # N
+docker compose exec namenode hdfs dfs -count /polymarket/raw                      # FILE_COUNT == N (give or take files that arrived after the last pass)
+docker compose exec namenode sh -c 'hdfs dfs -cat "/polymarket/raw/dt=*/trades_*.jsonl" | head -c 300'   # real JSON records
+docker compose run --rm --no-deps --entrypoint python hdfs-archiver ingestion/archive_hdfs.py --once   # "uploaded 0 file(s)" when nothing is new: idempotent
+docker compose stop namenode; sleep 330; docker compose ps hdfs-archiver          # still Up; the log shows a connection error, not a crash
+docker compose start namenode
+```
+
+**Done when** HDFS holds every processed file, re-runs upload nothing twice, and the PR is open.
+
+---
+
+## S5 (wave 3): Project debrief (½ page)
+
+**Branch:** `docs/debrief`. **PR title:** `docs: project debrief (S5)`.
+**Precondition:** `Assignments/phase-02/deliverables/business-requirements-final.docx` is on `origin/main`. That means the build is finished, so the debrief can be honest about all of it.
+
+### Steps
+
+1. Gather the facts:
+   - all 4 logs in `Assignments/phase-02/reports/`
+   - `STATUS.md` (Decisions and Log)
+   - `git log --since=2026-09-01 --no-merges --format='%ad %an %s' --date=short`
+   - [`Assignments/phase-01.md`](../phase-01.md)
+2. Write `Assignments/phase-02/deliverables/debrief.md`: **at most 300 words**, with the brief's 3 headings.
+   - **What went well:** for example, the file-based puller that allowed replay, one Python image, and the stack-ordered PRs on Oct 28.
+   - **What could have gone better:** for example, the Phase 1 integration crunch, VM memory limits, dead markets, late Spark.
+   - **If we started over, what we'd do differently:** for example scope, technology and topic. Cover at least 1 concrete change in each of those 3 categories.
+   - Use only facts that appear in the sources. No blame, and name components rather than people.
+3. Export `debrief.docx` with python-docx, installed in a throwaway venv (`python3 -m venv /tmp/docx && /tmp/docx/bin/pip install python-docx`). Keep it at half a page.
+4. Add a `Human check:` line to your report asking each teammate to read the debrief and confirm it before Dec 2.
+
+**Done when** `debrief.md` and `debrief.docx` are committed, the .md is ≤ 300 words (`wc -w`), and the PR is open.

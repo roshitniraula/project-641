@@ -100,7 +100,7 @@ Paste the DDL into `/tmp/model_runs.sql` first. Open the PR only after A1 is on 
    - the Python services' environment, plus `SPARK_MASTER`, `SPARK_DRIVER_MEMORY`, `MODEL_DIR`, `FEATURES_DIR`, `HADOOP_CONF_DIR=/app/docker/hadoop/conf`, `HADOOP_USER_NAME`
    - `user: "${UID:-1000}:${GID:-1000}"`, `HOME=/tmp`, repo mounted at `/app`, `mem_limit: 1500m`
    - `entrypoint: ["spark-jobs/submit.sh"]`
-   - `depends_on` `cassandra-init` (completed) and `mysql` (healthy)
+   - `depends_on` `cassandra-init` (completed), `mysql-migrate` (completed) and `mysql` (healthy)
 
    Add `SPARK_MASTER`, `SPARK_DRIVER_MEMORY`, `MODEL_DIR` and `FEATURES_DIR` to `.env.example`. `docker/hadoop/conf` may not exist yet; local mode doesn't need it.
 
@@ -182,6 +182,6 @@ docker stats --no-stream --format "{{.Name}} {{.MemUsage}}"                     
    - **Stakeholders:** keep the upstream and downstream table, and add where each one interacts in the running system (the dashboard page, the `.env` threshold, the HDFS archive).
    - Keep the framing and the ROI table. State which numbers are assumptions.
 2. Record the k decision. The architecture draft §8 leaves "final k" OPEN; settle it as "chosen per run by the elbow rule; typical k on our data = <value from model_runs>". Add it to the `STATUS.md` Decisions table.
-3. Export to `Assignments/phase-02/deliverables/business-requirements-final.docx`. Use `pandoc` if it's installed; otherwise generate the .docx with python-docx. It must fit **one page** in Word at 11 pt with normal margins; trim it until it does. Check the page count by converting to PDF (`libreoffice --headless --convert-to pdf`) if LibreOffice is available, and report the page count.
+3. Export to `Assignments/phase-02/deliverables/business-requirements-final.docx`. Neither pandoc nor LibreOffice is installed on Roshit's VM. Generate the .docx with python-docx in a throwaway venv (`python3 -m venv /tmp/docx && /tmp/docx/bin/pip install python-docx`); use pandoc if your machine has it. It must fit **one page** in Word at 11 pt with normal margins; trim it until it does. Check the page count with `libreoffice --headless --convert-to pdf` if LibreOffice is available. Otherwise keep it to about 550 words plus one table, and add a `Human check:` line to your report asking Roshit to open it in Word and confirm one page.
 
 **Done when** the .docx is one page, its content matches the .md, and the PR is open.

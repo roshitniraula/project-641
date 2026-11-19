@@ -2,6 +2,8 @@
 
 Guidance for AI coding agents working in this repository. Read this before touching any file.
 
+**Phase 2 (due Dec 2, 2026):** if you were given a Phase 2 task (R1–R3, A1–A3, S1–S5, K1–K4), start at [`Assignments/phase-02/README.md`](Assignments/phase-02/README.md), then read [`CONTRACTS.md`](Assignments/phase-02/CONTRACTS.md) and your teammate's brief. Those rules add to the ones below: report and commit after every turn.
+
 ## What this repo is
 
 A CIS 641 (Big Data Platform) team project: a surveillance dashboard that flags statistically unusual trading windows on Polymarket. Full context lives in [`README.md`](README.md) — read that first for the architecture and current status. This file is about how to navigate and act in the repo, not what the project does.

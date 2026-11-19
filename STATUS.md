@@ -24,6 +24,14 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-10-22 | Market metadata and rules text reach MySQL through Kafka: the loader publishes `data/metadata/markets.json` to `polymarket-markets`, and the consumer upserts `markets` | Roshit (approved 2026-10-22, 3:45 pm) | Resolves Q5 (who loads metadata). Keeps the one-directional flow API → Kafka → stores |
 | 2026-10-22 | One Python image (`docker/python/Dockerfile`, Python 3.11) runs the puller, loader, consumer, dashboard and scorer as separate Compose services | Roshit (approved 2026-10-22, 3:45 pm) | Phase 1 "Python container" deliverable; resolves Q4 (one image, one service per component) |
 | 2026-10-22 | Hadoop profile (Phase 2) will start from the `bde2020/hadoop-*:2.0.0-hadoop3.2.1-java8` images the class lab uses | Proposed, awaiting Roshit | Answers Q3 by matching the class lab; the images are already on Roshit's VM |
+| 2026-11-19 | ML layer: a PySpark MLlib K-means job (`spark-jobs/score_windows_spark.py`) runs on YARN on the demo VM and in Spark local mode on every other VM; the pandas scorer stays as the reference | Roshit (approved 2026-11-19) | The brief requires Spark MLlib, and every VM keeps an ML layer. Supersedes 2026-10-22 "Spark runs in its own container (local mode)" in part |
+| 2026-11-19 | Hadoop stays an opt-in `hadoop` Compose profile, built from the `bde2020/hadoop-*:2.0.0-hadoop3.2.1-java8` images and sized for a 10 GB VM | Roshit (approved 2026-11-19) | Settles the 2026-10-22 "Proposed" row; the default stack must still fit a 7 GB VM |
+| 2026-11-19 | k for K-means is chosen on every run by the elbow rule over k = 2..8 and recorded in `model_runs`; `--k` overrides | Roshit (approved 2026-11-19) | Settles "final k" (architecture draft §8) as a rule rather than a constant; R3 records the typical k |
+| 2026-11-19 | New MySQL table `model_runs` plus a `mysql-migrate` job, so existing volumes get new tables; all Phase 2 names, ports, paths and limits are fixed in `Assignments/phase-02/CONTRACTS.md` | Roshit (approved 2026-11-19) | Lets the Phase 2 tasks run in parallel against one contract |
+| 2026-11-19 | The puller polls only active markets and replaces stopped ones up to `PULLER_MARKETS` | Roshit (approved 2026-11-19) | 7 of the 10 October markets stopped trading; changes the spec's "stopped markets stay in the files" behaviour (S2) |
+| 2026-11-19 | The Phase 2 demo runs on a teammate's VM with at least 10 GB RAM (which VM: to be named) | Roshit (approved 2026-11-19) | Spark on YARN plus the full stack doesn't fit a 7 GB VM with no swap |
+| 2026-11-19 | Phase 2 split: Roshit ML layer + final BRD; Alvin `model_runs`, Hadoop profile + final diagram; Slava consumer retry, market rotation, scheduler, HDFS archive + debrief; Kevin dashboard Model/health pages, end-to-end check, runbook + presentation lead | Roshit (approved 2026-11-19) | Keeps each owner's area and spreads paperwork so everyone can present their part. Briefs in `Assignments/phase-02/` |
+| 2026-11-19 | Agents working Phase 2 tasks append a report entry to `Assignments/phase-02/reports/<name>.md` and commit after every turn | Roshit (approved 2026-11-19) | A visible, per-turn record of progress and verification |
 
 ## Log
 
@@ -47,6 +55,8 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-10-28 | `kafka/initial-setup` (#8) | Slava | closed | Superseded by #10–#12 |
 | 2026-10-28 | `docs/repo-cleanup` | Slava | checkout | Post-merge cleanup: tick Next up, tracker Q4–Q6 resolved, READMEs match the merged pipeline, drop the duplicate `dashboard/compose.dashboard.yml` and Dockerfile |
 | 2026-10-28 | `dashboard/demo-polish` | Roshit | checkout | Supersedes `dashboard/pipeline-view`: puller-files stage and per-stage counts on the Pipeline health page, "not evidence of manipulation" copy on the overview, `mem_limit` caps for a 7 GB VM with no swap, v2 architecture diagram. Verified live: 2,014 files, 17,203 Kafka messages, 8,925 Cassandra trades; 6 dashboard tests pass |
+| 2026-10-28 | `dashboard/demo-polish` (#15) | Roshit | merged | Merged into `main` (row added 2026-11-19; it was missing) |
+| 2026-11-19 | `17NovPhase2Reqs` | Roshit | checkout | Phase 2 work order: mission, contracts, one brief and report log per teammate in `Assignments/phase-02/`. Branch name kept as requested, an exception to the `<area>/…` rule |
 
 ## Next up
 
@@ -60,10 +70,13 @@ Phase 1 catch-up (due Oct 28), in merge order:
 - [x] `streaming/cassandra-mysql-sink`: Kafka → Cassandra trades/snapshots and MySQL markets
 - [x] `spark/cassandra-source`: scorer reads trades from Cassandra, writes the new `flagged_windows`
 - [x] Merge PR #6 `Dashboard`: multi-page Streamlit app (overview, drill-down, validation, health)
-- [ ] `dashboard/demo-polish` (supersedes `dashboard/pipeline-view`, which can be closed): every pipeline stage on the Pipeline health page
+- [x] `dashboard/demo-polish` (supersedes `dashboard/pipeline-view`, which can be closed): every pipeline stage on the Pipeline health page
 - [ ] Paperwork: business requirements into Word, diagram labels and `.vsdx`, pitch with one trade traced end to end
 
-Phase 2 (due Dec 2):
+Phase 2 (due Dec 2, 6 pm CT). Briefs, contracts and waves: [`Assignments/phase-02/`](Assignments/phase-02/README.md).
 
-- [ ] Spark container running PySpark MLlib K-means (elbow method for k), scheduled runs
-- [ ] Opt-in `hadoop` Compose profile and `docs/hadoop-setup.md` for higher-RAM VMs
+- [ ] Wave 0: A1 `sql/model-runs` (Alvin)
+- [ ] Wave 1: R1 `spark/mllib-scorer` (Roshit), A2 `infra/hadoop-profile` (Alvin), S1 `streaming/consumer-retry` (Slava), S2 `ingestion/market-rotation` (Slava), K1 `dashboard/model-page` (Kevin), K2 `dashboard/health-hadoop-spark` (Kevin)
+- [ ] Wave 2: R2 `spark/yarn-submit` (Roshit), S3 `infra/scheduler` (Slava), S4 `ingestion/hdfs-archive` (Slava), K3 `dashboard/e2e-runbook` (Kevin)
+- [ ] Wave 3: R3 final BRD (Roshit), A3 final diagram (Alvin), S5 debrief (Slava), K4 presentation (Kevin); dry run Dec 1
+- [ ] Open: name the demo VM (≥10 GB RAM); confirm what was submitted for Phase 1 on Oct 28

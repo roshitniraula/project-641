@@ -97,7 +97,7 @@ Paste the DDL into `/tmp/model_runs.sql` first. Open the PR only after A1 is on 
    - **engine:** `spark-yarn` if the master starts with `yarn`, else `spark-local`.
    - **Exit codes, `--dump-json` format, logging and output:** as in CONTRACTS §6. On success, print the top 15 flagged windows like the pandas scorer does, and the contract's last line.
 
-4. **Launcher, `spark-jobs/submit.sh`.** Exactly as in CONTRACTS §6: the passwd workaround first, then the lock, exit 75, local and YARN flags, `exec spark-submit … spark-jobs/score_windows_spark.py "$@"`. Make it executable. Hold the lock for the whole run (`exec 9>data/locks/scorer.lock; flock -n 9 || { echo 'skipped: another scoring run is in progress'; exit 75; }`) so it's released when the process ends.
+4. **Launcher, `spark-jobs/submit.sh`.** Exactly as in CONTRACTS §6: the passwd workaround first, then the lock, exit 75, local and YARN flags, `exec spark-submit … spark-jobs/score_windows_spark.py "$@"`. Make it executable. If the only argument is `--version`, `exec spark-submit --version` and stop. Otherwise `mkdir -p data/locks` and hold the lock for the whole run (`exec 9>data/locks/scorer.lock; flock -n 9 || { echo 'skipped: another scoring run is in progress'; exit 75; }`) so it's released when the process ends.
 
 5. **Compose: an `x-spark: &spark` anchor plus the `spark-scorer` service.** Follow CONTRACTS §1 "Environment": all the variables live in the anchor, and the service has no `environment:` of its own. Settings:
    - `profiles: ["jobs"]`, `image: polymarket-spark:dev`, `build: docker/spark`
@@ -123,7 +123,7 @@ W="--end 2026-11-04T00:00 --hours 72"     # the historical window; use "" once f
 ```
 docker compose build spark-scorer                                            # builds polymarket-spark:dev
 docker compose run --rm --entrypoint python3 spark-scorer -c "import sys,numpy,pandas;print(sys.version_info[:2])"   # (3, 8)
-docker compose run --rm --entrypoint spark-jobs/submit.sh spark-scorer --version 2>&1 | grep -m1 version   # spark-submit runs as UID 1000 without a login error
+docker compose run --rm spark-scorer --version 2>&1 | grep -m1 -i "version 3.5"   # spark-submit is on PATH (the login fix is proven by the next line)
 docker compose run --rm spark-scorer $W --dry-run                            # exits 0; prints the elbow costs, chosen k, flagged windows
 docker compose run --rm spark-scorer $W                                      # last line: run <uuid> succeeded: engine=spark-local k=<k> ...
 docker compose exec mysql sh -c 'mysql -uapp -p"$MYSQL_PASSWORD" polymarket -e "SELECT run_id,status,engine,k,k_source,windows_scored,windows_flagged FROM model_runs ORDER BY started_at DESC LIMIT 1"'   # succeeded, spark-local
@@ -154,7 +154,7 @@ docker compose up -d && docker compose ps                                    # d
 1. In `.env`, which isn't committed, set `COMPOSE_PROFILES=hadoop`, `SPARK_MASTER=yarn`, `MODEL_DIR=hdfs:///polymarket/models` and `FEATURES_DIR=hdfs:///polymarket/features`. Run `docker compose up -d`.
 2. Make `submit.sh` work against YARN:
    - `HADOOP_CONF_DIR` points at `docker/hadoop/conf`, and the driver host is the container IP.
-   - Spark uploads `/opt/spark/jars` to HDFS on each run. If a submit takes more than 90 s before the app is ACCEPTED, build `hdfs:///spark/jars/spark-jars.zip` once (submit.sh checks for it and creates it if it's missing), and set `spark.yarn.archive` to it.
+   - Spark uploads `/opt/spark/jars` to HDFS on each run. If a submit takes more than 90 s before the app is ACCEPTED, build the archive once by hand and document the commands in `spark-jobs/README.md`. The Spark image has no `hdfs` CLI, so build the zip in the Spark container (`cd /opt/spark/jars && zip -q -r /app/data/spark-jars.zip .`, using Python's `zipfile` if `zip` is missing), then upload it from the namenode container (`docker compose cp data/spark-jars.zip namenode:/tmp/ && docker compose exec namenode hdfs dfs -put -f /tmp/spark-jars.zip /spark/jars/`). Then add `--conf spark.yarn.archive=hdfs:///spark/jars/spark-jars.zip` to the YARN branch of `submit.sh`.
    - Optional: `spark.eventLog.enabled=true` with `spark.eventLog.dir=hdfs:///spark-logs`.
 3. Confirm the executors reach `cassandra:9042` and `mysql:3306`; they share the Compose network. Confirm `model_runs.engine` is `spark-yarn` and `spark_app_id` starts with `application_`.
 4. Document the YARN run in `spark-jobs/README.md`: the `.env` lines, the expected timings, and how to read the logs with `yarn logs -applicationId <id>` from the `resourcemanager` container.
@@ -191,6 +191,6 @@ docker stats --no-stream --format "{{.Name}} {{.MemUsage}}"                     
    - **Stakeholders:** keep the upstream and downstream table, and add where each one interacts in the running system (the dashboard page, the `.env` threshold, the HDFS archive).
    - Keep the framing and the ROI table. State which numbers are assumptions.
 2. Record the k decision. The architecture draft §8 leaves "final k" OPEN; settle it as "chosen per run by the elbow rule; typical k on our data = <value from model_runs>". Add it to the `STATUS.md` Decisions table.
-3. Export to `Assignments/phase-02/deliverables/business-requirements-final.docx`. Neither pandoc nor LibreOffice is installed on Roshit's VM. Generate the .docx with python-docx in a throwaway venv (`python3 -m venv /tmp/docx && /tmp/docx/bin/pip install python-docx`); use pandoc if your machine has it. It must fit **one page** in Word at 11 pt with normal margins; trim it until it does. Check the page count with `libreoffice --headless --convert-to pdf` if LibreOffice is available. Otherwise keep it to about 550 words plus one table, and add a `Human check:` line to your report asking Roshit to open it in Word and confirm one page.
+3. Export to `Assignments/phase-02/deliverables/business-requirements-final.docx`. Neither pandoc nor LibreOffice is installed on Roshit's VM. Generate the .docx with python-docx in a container instead of a venv (the host's Python 3.14 has no `venv`/`ensurepip`): `docker compose run --rm --no-deps --entrypoint sh puller -c "pip install --user -q python-docx && python <your-script>.py"` (HOME is `/tmp` there, so `--user` works). Use pandoc instead if your machine has it. It must fit **one page** in Word at 11 pt with normal margins; trim it until it does. Check the page count with `libreoffice --headless --convert-to pdf` if LibreOffice is available. Otherwise keep it to about 550 words plus one table, and add a `Human check:` line to your report asking Roshit to open it in Word and confirm one page.
 
 **Done when** the .docx is one page, its content matches the .md, and the PR is open.

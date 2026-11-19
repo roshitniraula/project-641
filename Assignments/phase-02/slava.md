@@ -83,7 +83,7 @@ ls -t data/outbox/ready/trades_*.jsonl data/outbox/processed/trades_*.jsonl 2>/d
 docker compose exec cassandra cqlsh -k polymarket -e "SELECT max(traded_at) FROM trades_by_market"   # today's date, once the loader and consumer have caught up (S1 may be needed if the consumer is crash-looping: docker compose up -d first)
 ```
 
-Then backfill a day of history for the scorer: `docker compose run --rm --no-deps puller python scripts/pull_polymarket.py backfill --hours 24 --outdir data`, and paste the "fetched N trades" line.
+Then backfill a day of history for the scorer: `docker compose run --rm --no-deps puller python scripts/pull_polymarket.py backfill --hours 24 --outdir data`, and paste its `backfill <run>: N trades -> <path>` log line.
 
 **Done when** fresh trades flow into Cassandra and the PR is open. Add `Human check: tell Roshit and Kevin that live trades are back`.
 
@@ -188,7 +188,7 @@ docker compose exec mysql sh -c 'mysql -uapp -p"$MYSQL_PASSWORD" polymarket -e "
      - Map its exit code: 0 is `succeeded`, 2 is `nothing-to-score`, 75 is `skipped`, anything else is `failed`.
      - Log one line: `scheduler: run finished status=<status> exit=<code> duration=<s>s next_in=<s>s`.
      - Sleep until the next slot: `SCORER_INTERVAL_MINUTES` minus the duration, and never less than 0.
-   - Handle SIGTERM: run `sleep` in the background, `wait` on it, and `trap 'exit 0' TERM`, so `docker compose stop` takes under 5 s.
+   - Handle SIGTERM: run both `sleep` **and** `submit.sh` in the background and `wait` on them, with `trap 'kill $child 2>/dev/null; exit 0' TERM`. Bash runs the trap only once a foreground child exits, so the backgrounding is what makes `docker compose stop` take under 5 s, even mid-run.
    - A failed run never ends the loop.
 2. **`scheduler` service** in the root `docker-compose.yml`:
    - `<<: *spark` (R1's anchor; CONTRACTS §1 "Environment"), with **no** service-level `environment:`.
@@ -234,7 +234,7 @@ docker stats --no-stream --format "{{.Name}} {{.MemUsage}}" | grep scheduler    
 2. **`hdfs-archiver` service** in the root `docker-compose.yml`, at the end of `services:`:
    - `<<: *python`, `profiles: ["hadoop"]`, `container_name: polymarket-hdfs-archiver`
    - `command: ["python", "ingestion/archive_hdfs.py"]`
-   - no service-level `environment:`: add `WEBHDFS_URL`, `HDFS_USER` and `HDFS_ARCHIVE_INTERVAL_SECONDS` as `${VAR:-default}` lines in the shared `x-python.environment` block (CONTRACTS §1 "Environment")
+   - no service-level `environment:`: add `WEBHDFS_URL` (skip it if K2 or A2 already added it), `HDFS_USER` and `HDFS_ARCHIVE_INTERVAL_SECONDS` as `${VAR:-default}` lines in the shared `x-python.environment` block (CONTRACTS §1 "Environment")
    - `mem_limit: 256m`, `restart: unless-stopped`
    - `depends_on: hdfs-init: condition: service_completed_successfully`
 3. Add `HDFS_USER=root` and `HDFS_ARCHIVE_INTERVAL_SECONDS=300` to `.env.example`.
@@ -274,7 +274,7 @@ docker compose start namenode
    - **What could have gone better:** for example, the Phase 1 integration crunch, VM memory limits, dead markets, late Spark.
    - **If we started over, what we'd do differently:** for example scope, technology and topic. Cover at least 1 concrete change in each of those 3 categories.
    - Use only facts that appear in the sources. No blame, and name components rather than people.
-3. Export `debrief.docx` with python-docx, installed in a throwaway venv (`python3 -m venv /tmp/docx && /tmp/docx/bin/pip install python-docx`). Keep it at half a page.
+3. Export `debrief.docx` with python-docx, run in a container instead of a venv (the host's Python 3.14 has no `venv`/`ensurepip`): `docker compose run --rm --no-deps --entrypoint sh puller -c "pip install --user -q python-docx && python <your-script>.py"` (HOME is `/tmp` there, so `--user` works). Keep it at half a page.
 4. Add a `Human check:` line to your report asking each teammate to read the debrief and confirm it before Dec 2.
 
 **Done when** `debrief.md` and `debrief.docx` are committed, the .md is ≤ 300 words (`wc -w`), and the PR is open.

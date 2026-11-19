@@ -125,7 +125,7 @@ docker compose up -d && docker compose ps --format '{{.Name}}' | grep -cE 'namen
 # demo VM:   docker compose --profile hadoop up -d
 # 7 GB VM:   docker compose stop puller loader consumer dashboard kafka 2>/dev/null; docker compose --profile hadoop up -d mysql cassandra namenode datanode resourcemanager nodemanager historyserver hdfs-init
 docker compose --profile hadoop ps -a                           # namenode, datanode, resourcemanager, nodemanager, historyserver: (healthy); hdfs-init: Exited (0)
-docker compose exec historyserver sh -c 'ps -o args= -C java' | grep -o 'Xmx[0-9]*m' | tail -1   # Xmx256m: the heap setting took effect
+docker compose exec historyserver sh -c "cat /proc/[0-9]*/cmdline | tr '\\0' ' '" | grep -o 'Xmx[0-9]*m' | tail -1   # Xmx256m: the heap setting took effect (the image may have no ps)
 curl -fs http://localhost:9870/ >/dev/null && echo NN-UI-OK     # NN-UI-OK
 curl -fs http://localhost:8088/ws/v1/cluster/nodes | python3 -m json.tool | grep -E '"state"|"availMemoryMB"'   # RUNNING, about 2560
 docker compose exec namenode hdfs dfs -ls /polymarket           # raw, features, models
@@ -143,7 +143,7 @@ docker compose --profile hadoop up hdfs-init; echo "exit=$?"   # exit=0 again: i
 ## A3 (wave 3): Final architecture diagram
 
 **Branch:** `docs/final-diagram`. **PR title:** `docs: final architecture diagram (A3)`.
-**Precondition:** `docker/hadoop/compose.hadoop.yml` and `spark-jobs/submit.sh` are on `origin/main`, so you draw what was actually built.
+**Precondition:** `docker/hadoop/compose.hadoop.yml`, `spark-jobs/submit.sh`, `scripts/schedule_scorer.sh` and `ingestion/archive_hdfs.py` are all on `origin/main` (CONTRACTS §9), so you draw what was actually built.
 
 ### Steps
 

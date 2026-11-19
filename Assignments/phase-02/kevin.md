@@ -185,9 +185,9 @@ Add an AppTest for `views/health.py` with the probes monkeypatched to "unreachab
 ### Acceptance (on the demo VM, full stack with the Hadoop profile)
 
 ```
-docker compose up -d && sleep 300 && docker compose ps            # all healthy; one-shots Exited (0)
+docker compose up -d && sleep 300 && docker compose ps -a         # all healthy; one-shots Exited (0)
 docker compose run --rm --no-deps --entrypoint python dashboard scripts/e2e_check.py   # 7 lines, none FAIL; exit 0
-docker compose stop scheduler && SPARK_MASTER='local[2]' MODEL_DIR=data/models FEATURES_DIR=data/features docker compose run --rm spark-scorer && docker compose start scheduler   # the fallback works: engine=spark-local
+docker compose stop scheduler && SPARK_MASTER='local[2]' MODEL_DIR=file:///app/data/models FEATURES_DIR=file:///app/data/features docker compose run --rm spark-scorer && docker compose start scheduler   # the fallback works: engine=spark-local
 ```
 
 Then follow the runbook's live demo path start to finish. Paste the timings and any step that didn't work into your report, and fix the runbook.
@@ -225,7 +225,7 @@ Then follow the runbook's live demo path start to finish. Paste the timings and 
    - What does a flag mean for an analyst?
    - Why is Hadoop opt-in?
    - What happens when Cassandra goes down?
-5. **Optional deck:** generate `presentation.pptx` from the outline with python-pptx, in a throwaway venv. Mark it "draft; teammates polish in PowerPoint or Google Slides".
+5. **Optional deck:** generate `presentation.pptx` from the outline with python-pptx, run in a container instead of a venv (the host's Python 3.14 has no `venv`/`ensurepip`): `docker compose run --rm --no-deps --entrypoint sh puller -c "pip install --user -q python-pptx && python <your-script>.py"` (HOME is `/tmp` there, so `--user` works). Mark it "draft; teammates polish in PowerPoint or Google Slides".
 6. **Dry run, Dec 1:** add a `Human check:` asking the team to rehearse once with a timer and paste the per-section times into your report.
 
 **Done when** the outline, demo script and Q&A are committed, every teammate has at least one speaking section, and the PR is open.

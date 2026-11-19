@@ -27,7 +27,7 @@ The root [`docker-compose.yml`](../../docker-compose.yml) stays the single entry
   - Hadoop: `docker/hadoop/compose.hadoop.yml`, `docker/hadoop/hadoop.env`, `docker/hadoop/conf/*.xml`
   - Spark: `docker/spark/Dockerfile`
   - The root file adds `include: [docker/hadoop/compose.hadoop.yml]` at the top level (A2).
-- **Shared-file edits:** add your service block at the end of `services:` in the root file. If a rebase conflicts in `docker-compose.yml` or `.env.example`, keep both sides; the blocks are independent.
+- **Shared-file edits:** add your service block at the end of `services:` in the root file. If a rebase conflicts in `docker-compose.yml` or `.env.example`, keep both sides, **except** never add a variable that's already present: a duplicate key in an `environment:` block makes `docker compose config` fail. Skip any variable another task already added.
 - **Image builds:** `polymarket-spark:dev` is built from `docker/spark/Dockerfile` and runs like the Python services:
   - repo mounted at `/app`, `working_dir: /app`
   - `user: "${UID:-1000}:${GID:-1000}"`, `HOME=/tmp`
@@ -147,7 +147,7 @@ CREATE TABLE IF NOT EXISTS model_runs (
 **Image** (`docker/spark/Dockerfile`, R1):
 - Based on `FROM apache/spark:3.5.0`, which is already pulled on Roshit's VM. It's Ubuntu 20.04 with **Python 3.8** and Java 11.
 - `ENV PATH=/opt/spark/bin:$PATH`. The base image's PATH doesn't include `spark-submit`.
-- **The user problem:** Compose runs the container as `${UID}:${GID}` (1000 by default), which has no account entry in the image. Hadoop's login on Java 11 then fails at SparkContext start (`LoginException … invalid null input: name`). The image's own `/opt/entrypoint.sh` works around this with libnss-wrapper, but our `entrypoint:` replaces it. So `submit.sh` must start with the same workaround: if `id -un` fails, write a passwd file to `/tmp` and export `LD_PRELOAD=/usr/lib/libnss_wrapper.so NSS_WRAPPER_PASSWD=… NSS_WRAPPER_GROUP=/etc/group`. Copy the `attempt_setup_fake_passwd_entry` function from `/opt/entrypoint.sh` in the image; the library is `/usr/lib/libnss_wrapper.so` (`docker run --rm --entrypoint cat apache/spark:3.5.0 /opt/entrypoint.sh`). Check it with `docker compose run --rm --entrypoint spark-jobs/submit.sh spark-scorer --version`.
+- **The user problem:** Compose runs the container as `${UID}:${GID}` (1000 by default), which has no account entry in the image. Hadoop's login on Java 11 then fails at SparkContext start (`LoginException … invalid null input: name`). The image's own `/opt/entrypoint.sh` works around this with libnss-wrapper, but our `entrypoint:` replaces it. So `submit.sh` must start with the same workaround: if `id -un` fails, write a passwd file to `/tmp` and export `LD_PRELOAD=/usr/lib/libnss_wrapper.so NSS_WRAPPER_PASSWD=… NSS_WRAPPER_GROUP=/etc/group`. Copy the `attempt_setup_fake_passwd_entry` function from `/opt/entrypoint.sh` in the image; the library is `/usr/lib/libnss_wrapper.so` (`docker run --rm --entrypoint cat apache/spark:3.5.0 /opt/entrypoint.sh`). `submit.sh` passes a lone `--version` straight to `spark-submit --version`, which is a quick check that the image works. The login fix itself is proven only by a run that starts a SparkContext (the R1 `--dry-run`).
 - Python packages: `numpy==1.24.4`, `pandas==2.0.3`, `sqlalchemy>=2.0,<2.1`, `pymysql>=1.1,<1.2`, `cryptography>=42,<44`. These all publish Python 3.8 wheels.
 - Jars baked into `/opt/spark/jars/`, so no `--packages` download at run time:
   - `https://repo1.maven.org/maven2/com/datastax/spark/spark-cassandra-connector-assembly_2.12/3.5.0/spark-cassandra-connector-assembly_2.12-3.5.0.jar`
@@ -203,7 +203,7 @@ CREATE TABLE IF NOT EXISTS model_runs (
 5. On ties, take the smaller k.
 
 **Launcher** (`spark-jobs/submit.sh [job args...]`, R1). Every run goes through it: manual runs, `spark-scorer` and the scheduler.
-- It takes a lock with `flock -n data/locks/scorer.lock`, a shared file on the bind mount. If another run holds the lock, it prints `skipped: another scoring run is in progress` and exits **75**.
+- It runs `mkdir -p data/locks`, then takes a lock with `flock -n data/locks/scorer.lock`, a shared file on the bind mount. If another run holds the lock, it prints `skipped: another scoring run is in progress` and exits **75**.
 - In `local[*]` mode it uses `--master "$SPARK_MASTER" --driver-memory "$SPARK_DRIVER_MEMORY"`.
 - With `yarn` it adds:
   ```
@@ -234,7 +234,7 @@ MAPRED_CONF_yarn_app_mapreduce_am_resource_mb=512
 MAPRED_CONF_yarn_app_mapreduce_am_command___opts=-Xmx400m
 ```
 
-- **Daemon heaps,** set per service as environment variables: `HDFS_NAMENODE_OPTS=-Xmx384m`, `HDFS_DATANODE_OPTS=-Xmx256m`, `YARN_RESOURCEMANAGER_OPTS=-Xmx384m`, `YARN_NODEMANAGER_OPTS=-Xmx384m`. The history server runs `yarn historyserver`, so give it `YARN_HISTORYSERVER_OPTS=-Xmx256m`, `YARN_TIMELINESERVER_OPTS=-Xmx256m` and `HADOOP_HEAPSIZE_MAX=256m`; whichever one that command reads then applies. Check the running heap with `docker compose exec historyserver sh -c 'ps -o args= -C java'`.
+- **Daemon heaps,** set per service as environment variables: `HDFS_NAMENODE_OPTS=-Xmx384m`, `HDFS_DATANODE_OPTS=-Xmx256m`, `YARN_RESOURCEMANAGER_OPTS=-Xmx384m`, `YARN_NODEMANAGER_OPTS=-Xmx384m`. The history server runs `yarn historyserver`, so give it `YARN_HISTORYSERVER_OPTS=-Xmx256m`, `YARN_TIMELINESERVER_OPTS=-Xmx256m` and `HADOOP_HEAPSIZE_MAX=256m`; whichever one that command reads then applies. Check the running heap with `docker compose exec historyserver sh -c "cat /proc/[0-9]*/cmdline | tr '\\0' ' '"`, because the image may have no `ps`.
 - **NameNode:** set `CLUSTER_NAME=polymarket` in its `environment:`. The image's `run.sh` exits with "Cluster name not specified" without it. The lab sets it per service, not in `hadoop.env`.
 - **Commands in these images:** the image entrypoint (`/entrypoint.sh`) first turns the `*_CONF_*` variables into XML, then ends with an unquoted `exec $@`. So `command: ["sh", "-c", "a && b"]` gets split into words and breaks. Overriding `entrypoint:` skips the XML step, and then `hdfs` falls back to `file:///`. Put multi-step commands in a script, `docker/hadoop/hdfs-init.sh`, mount it read-only, and use `command: ["/hdfs-init.sh"]` (a single word).
 - **Health checks** use `curl -fs http://localhost:<port>/` on 9870, 9864, 8088, 8042 and 8188. `curl` is in the bde2020 images.

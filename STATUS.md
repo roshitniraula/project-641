@@ -48,6 +48,7 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-10-28 | `docs/repo-cleanup` | Slava | checkout | Post-merge cleanup: tick Next up, tracker Q4–Q6 resolved, READMEs match the merged pipeline, drop the duplicate `dashboard/compose.dashboard.yml` and Dockerfile |
 | 2026-10-28 | `dashboard/demo-polish` | Roshit | checkout | Supersedes `dashboard/pipeline-view`: puller-files stage and per-stage counts on the Pipeline health page, "not evidence of manipulation" copy on the overview, `mem_limit` caps for a 7 GB VM with no swap, v2 architecture diagram. Verified live: 2,014 files, 17,203 Kafka messages, 8,925 Cassandra trades; 6 dashboard tests pass |
 | 2026-11-22 | `infra/puller-actions` | Kevin | checkout | GitHub Actions workflow `.github/workflows/puller.yml` runs the puller (discover → backfill → collect) on a hosted runner and uploads the JSONL files as the `puller-output` artifact |
+| 2026-11-22 | `infra/puller-actions` (#17) | Kevin | PR opened | Smoke run 45101341014 passed (10 markets, 3 snapshot files). Found: Data API v1 `/trades` now returns 410 (retired); puller trade collection needs a v2 migration, separate ticket |
 
 ## Next up
 

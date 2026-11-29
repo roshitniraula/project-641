@@ -19,3 +19,22 @@ Append one entry per agent turn, newest at the bottom, then commit it together w
 - Files: spark-jobs/common.py, spark-jobs/score_windows_local.py, spark-jobs/score_windows_spark.py, spark-jobs/submit.sh, spark-jobs/parity_check.py, docker/spark/Dockerfile, docker-compose.yml, .env.example, STATUS.md
 - Next: elbow run, write path (model_runs via the CONTRACTS §5 DDL applied by hand until A1), lock test, README; ML model choice under review (K-means vs alternatives)
 - Contract questions / blockers: (1) Cassandra trades on this VM end 2026-10-28 23:26 UTC, not 2026-11-05, so the brief's `--end 2026-11-04T00:00 --hours 72` window has no trades; using 2026-10-21/22 and 2026-10-28 instead. (2) The image's own fake-passwd line has a ':' inside the comment field, which shifts Java's user.home to "-anonymous uid}" and breaks spark-submit; `submit.sh` writes a plain comment and `$HOME` instead (CONTRACTS §6 says to copy it verbatim). (3) This VM is aarch64; the bde2020 Hadoop images are amd64-only (YARN would run emulated). Decision 2026-11-28: Spark local mode is the ML layer, YARN is a stretch goal.
+
+### 2026-11-28 23:24 CT · R1 · done
+- Did: finished R1: `spark-jobs/README.md` (status, how to run, exit codes, elbow rule, Python 3.8/no-UDF rules, parity table, thin-window limitation, login fix). Merged `origin/17NovPhase2Reqs` (update 2026-11-29). `model_runs` comes from the CONTRACTS §5 DDL, applied by hand until A1 merges; `mysql-migrate` is left out of `spark-scorer`'s `depends_on` until then.
+- Verified: `docker compose build spark-scorer` → `naming to docker.io/library/polymarket-spark:dev`
+- Verified: `docker compose run --rm --entrypoint python3 spark-scorer -c "import sys,numpy,pandas;print(sys.version_info[:2])"` → `(3, 8)`
+- Verified: `docker compose run --rm spark-scorer --version` → `version 3.5.0`
+- Verified: `docker compose run --rm spark-scorer --end 2026-10-22T21:00 --hours 24 --dry-run` → exit 0; `elbow costs: k=2 2956.9, k=3 2312.4, k=4 1831.5, k=5 1384.6, k=6 1265.8, k=7 1118.4, k=8 1058.1`; `k=5 (elbow)`; `flagged 28 windows`
+- Verified: `docker compose run --rm spark-scorer --end 2026-10-22T21:00 --hours 24` → `run 0a55a068-3a7f-43c9-84bd-9ed727570622 succeeded: engine=spark-local k=5 windows=768 flagged=28`
+- Verified: `model_runs` latest row → `succeeded  spark-local  local-1795928262309  k=5  elbow  768  28`; `flagged_windows` rows with `run_id` → 28 (= windows_flagged)
+- Verified: `ls data/models/ data/features/` → `0a55a068-3a7f-43c9-84bd-9ed727570622` in each
+- Verified: parity, `--k 4`: `--end 2026-10-22T21:00 --hours 24` → 768 = 768, max diff 2.29e-14, top-20 overlap 17/20, `PARITY OK`; `--end 2026-10-29T00:00 --hours 17` → 408 = 408, 1.39e-13, 20/20, `PARITY OK`
+- Verified: lock held on the host → `skipped: another scoring run is in progress`, `exit=75`; an empty period → `no valid trades …`, `exit=2`, no `model_runs` row left
+- Verified: `docker compose up -d && docker compose ps` → the 7 default services up, stores healthy, no new long-running service; dashboard tests `6 passed`
+- Note: a second run for `--end 2026-10-29T00:00 --hours 17` (`c7813278…`, k=4, 23 flagged) shares a market with the first, so it replaced that market's flags. Run 0a55a068 now has 26 rows, as CONTRACTS §5 specifies ("each run replaces the flagged windows of the markets it scored").
+- Files: spark-jobs/README.md, Assignments/phase-02/reports/roshit.md, STATUS.md
+- Next: R3 (final BRD). R2 is a stretch goal (update 2026-11-29); it starts only if a ≥10 GB Intel/AMD VM is offered.
+- Human check: open the dashboard's Flagged windows page and confirm the Spark run's flags appear (Oct 21–22 and Oct 28 windows).
+- Human check: after A1 merges, merge `origin/main` into this branch and add `mysql-migrate` (completed) to `spark-scorer`'s `depends_on`.
+- Contract questions / blockers: none open (the test window, passwd fix and ARM/YARN points are settled in the README update 2026-11-29).

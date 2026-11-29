@@ -1,5 +1,7 @@
 # Kevin: dashboard, end-to-end check, demo runbook and presentation lead
 
+> **Update 2026-11-29:** read the README's ["Update 2026-11-29"](README.md#update-2026-11-29-read-this-first) first. It overrides this file where they differ: new dates and preconditions, Hadoop/YARN is a stretch goal, and Spark local mode is the ML layer.
+
 **Owner:** Kevin (Kevin Osei-Onomah, GitHub `kevinonomah`). Area: `dashboard/`, end-to-end integration, the demo and the presentation.
 **Tasks:** K1 and K2 (wave 1), K3 (wave 2), K4 (wave 3).
 **Report log:** [`reports/kevin.md`](reports/kevin.md).

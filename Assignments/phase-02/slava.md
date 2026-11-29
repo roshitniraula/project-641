@@ -1,5 +1,7 @@
 # Slava: streaming hardening, market rotation, scheduling, HDFS archive and the debrief
 
+> **Update 2026-11-29:** read the README's ["Update 2026-11-29"](README.md#update-2026-11-29-read-this-first) first. It overrides this file where they differ: new dates and preconditions, Hadoop/YARN is a stretch goal, and Spark local mode is the ML layer.
+
 **Owner:** Slava (Viacheslav Sotov, GitHub `viacheslav-sotov`). Area: `streaming/`, `ingestion/`, the puller's market selection, the scheduler.
 **Tasks:** S0 (wave 0, urgent), S1 and S2 (wave 1), S3 and S4 (wave 2), S5 (wave 3).
 **Report log:** [`reports/slava.md`](reports/slava.md).

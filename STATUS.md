@@ -36,6 +36,7 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-11-19 | Reviews: Roshit reviews and merges teammates' PRs; any one teammate approves Roshit's own PRs before he merges them | Roshit (approved 2026-11-19) | No one approves their own work |
 | 2026-11-29 | Spark local mode is the ML layer; Hadoop/YARN (A2, R2, S4 and the Hadoop parts of K2/K3/A3) is a stretch goal, done only if a teammate offers an Intel/AMD VM with ≥10 GB by Nov 30 noon CT. The demo runs on Roshit's VM | Roshit (approved 2026-11-28) | Roshit's VM is aarch64 and the bde2020 Hadoop images are amd64-only (emulated), and no ≥10 GB VM was named. Supersedes 2026-11-19 "demo runs on a teammate's VM with at least 10 GB" |
 | 2026-11-29 | The model stays MLlib K-means with the elbow rule; thin windows (1–2 trades) scoring high is documented as a limitation, with no scoring change | Roshit (approved 2026-11-28) | Compared on the October data with a Gaussian mixture, Isolation Forest and PCA: K-means was the most stable across seeds and k, and is MLlib-native; GMM was unstable |
+| 2026-11-28 | Final k: chosen on every run by the elbow rule over k = 2..8; typical k on our data is 4–5 (k=5 for Oct 21–22, 8 markets; k=4 for Oct 28, 6 markets, from `model_runs`) | Roshit (approved 2026-11-19, value recorded 2026-11-28) | Settles architecture draft §8 "final k" (R3) |
 
 ## Log
 
@@ -64,6 +65,8 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-11-19 | `17NovPhase2Reqs` | Roshit | update | Per-task branches `Phase2<Name><Task>` from this docs branch, PR per task into `main`, teammate approval for Roshit's PRs; known risks flagged to their owners in the Phase 2 README |
 | 2026-11-22 | `infra/puller-actions` | Kevin | checkout | GitHub Actions workflow `.github/workflows/puller.yml` runs the puller (discover → backfill → collect) on a hosted runner and uploads the JSONL files as the `puller-output` artifact |
 | 2026-11-22 | `infra/puller-actions` (#17) | Kevin | PR opened | Smoke run 45101341014 passed (10 markets, 3 snapshot files). Found: Data API v1 `/trades` now returns 410 (retired); puller trade collection needs a v2 migration, separate ticket |
+| 2026-11-28 | `Phase2RoshitR3` | Roshit | checkout | R3: final one-page BRD (.md + generated .docx) |
+| 2026-11-28 | `Phase2RoshitR3` | Roshit | PR opened | One page confirmed in LibreOffice; human check in Word pending |
 
 ## Next up
 

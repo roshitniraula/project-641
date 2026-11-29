@@ -1,5 +1,7 @@
 # Alvin: storage layer, Hadoop profile and the final diagram
 
+> **Update 2026-11-29:** read the README's ["Update 2026-11-29"](README.md#update-2026-11-29-read-this-first) first. It overrides this file where they differ: new dates and preconditions, Hadoop/YARN is a stretch goal, and Spark local mode is the ML layer.
+
 **Owner:** Alvin (GitHub `Herve321`). Area: `sql/`, `docker/hadoop/`, the architecture diagram.
 **Tasks:** A1 (wave 0, do it first, since 3 tasks wait on it), A2 (wave 1), A3 (wave 3).
 **Report log:** [`reports/alvin.md`](reports/alvin.md).

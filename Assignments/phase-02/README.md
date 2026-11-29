@@ -4,6 +4,44 @@
 
 This folder is the Phase 2 work order. Each teammate has one brief. Each teammate's AI agent reads it and should be able to finish its task in one run without asking anyone a question. If your agent has to ask, the brief has a gap; report it (see "Reporting") instead of guessing.
 
+## Update 2026-11-29: read this first
+
+This section overrides the rest of this folder (README, CONTRACTS and the four briefs) wherever they differ. Roshit decided it on Nov 28–29, three days before the deadline, after reviewing what's built.
+
+1. **Spark local mode is the ML layer, and Hadoop/YARN is a stretch goal.** Roshit's VM is aarch64 (ARM), and the `bde2020/hadoop-*` images are amd64-only, so YARN there would run under emulation. No teammate has reported a VM with at least 10 GB. **The demo runs on Roshit's VM in Spark local mode.**
+   - A2, R2 and S4, and the Hadoop parts of K2, K3 and A3, go ahead only if a teammate posts an Intel/AMD VM with at least 10 GB RAM in the team chat by **Mon Nov 30, 12 pm CT**.
+   - Otherwise Hadoop is "future work" in the BRD, the diagram and the debrief.
+2. **The model stays MLlib K-means with the elbow rule.** Roshit compared it on Nov 28 with a Gaussian mixture, Isolation Forest and PCA on the October data. K-means was the most stable and is native to MLlib. Windows with only 1–2 trades can score high; that's a documented limitation, not a scoring change.
+3. **R1 is built and its PR is open** (branch `Phase2RoshitR1`). It adds `spark-jobs/score_windows_spark.py`, `spark-jobs/common.py`, `spark-jobs/submit.sh`, `docker/spark/Dockerfile` and the `spark-scorer` service. Parity with the pandas scorer passes on two periods. The PR merges after A1.
+4. **Report your machine** in the team chat today: the output of `free -g`, `nproc` and `uname -m`.
+
+**Revised schedule.** The gate is still each task's precondition, with the changes below.
+
+| Wave | When | Tasks |
+|---|---|---|
+| 0 | Sun Nov 29 | A1, S0. Roshit has tested drafts of both; ask him for them, then commit them yourself |
+| 1 | Sun Nov 29 – Mon Nov 30 | K1, K2 (with no Hadoop, its HDFS and YARN rows show "⚪ Not running"; that's done), S1, S2, then S3 once R1 has merged |
+| 2 | Mon Nov 30 | K3 in local mode, R3, A3, S5 |
+| 3 | Tue Dec 1 | K4: deck, demo script, dry run; every member presents |
+| Stretch | only with a ≥10 GB Intel/AMD VM | A2, R2, S4, and the Hadoop parts of K2/K3 |
+| Submit | Wed Dec 2, 6 pm CT | BRD, diagram, debrief to D2L; present in class |
+
+**Changed preconditions:**
+
+| Task | Before | Now |
+|---|---|---|
+| R1 PR | open only after A1 is on `main` | open now; merges after A1 |
+| R3 | `spark-jobs/score_windows_spark.py` on `origin/main` | the R1 PR is open |
+| K3 | `submit.sh` and `docker/hadoop/compose.hadoop.yml` on `main`; demo VM with ≥10 GB | `spark-jobs/submit.sh` on `main`. Run it on your VM or Roshit's in local mode. `e2e_check.py` SKIPs the HDFS step. The runbook has no `COMPOSE_PROFILES=hadoop` or `SPARK_MASTER=yarn` lines unless the stretch goal happens |
+| A3 | `compose.hadoop.yml`, `submit.sh`, `schedule_scorer.sh` and `archive_hdfs.py` on `main` | `spark-jobs/submit.sh` on `main`. Draw what is merged, with Spark in local mode, and Hadoop as a dashed "stretch / future work" group |
+| S5 | the BRD `.docx` on `main` | the R3 PR is open (read the `.docx` on its branch) |
+
+**Data on Roshit's VM:** until S0 merges, Cassandra trades end at 2026-10-28 23:26 UTC. Wherever a brief says `--end 2026-11-04T00:00 --hours 72`, use `--end 2026-10-22T21:00 --hours 24` (8 markets, 768 windows) or `--end 2026-10-29T00:00 --hours 17` (6 markets, 408 windows).
+
+**Two facts found on Nov 28:**
+- **S0:** Data API v2's maximum `limit` is 1000; `limit=1001` returns HTTP 400.
+- **S2:** only 3 of the 10 tracked markets still trade, so market rotation matters for a live demo.
+
 Use a capable model for these runs. The briefs were written and cold-read tested with Claude Opus 5.5.
 
 ## Step 0: before any task starts
@@ -164,7 +202,7 @@ Not fixed in the briefs on purpose. Each owner decides; the briefs point back he
 
 | Risk | Who it affects | What to watch |
 |---|---|---|
-| **No demo VM named yet.** Roshit's VM has 7 GB; YARN plus the full stack needs at least 10 GB | Roshit (names it), R2, K3, K4 | If no teammate has ≥10 GB, the live YARN demo has no machine. R2 has a 7 GB lean mode (CONTRACTS §8); K3 doesn't. Settle this by Nov 21. |
+| ~~No demo VM named yet.~~ **Settled 2026-11-29:** Roshit's VM, Spark local mode; YARN is a stretch goal (see "Update 2026-11-29") | Roshit, R2, K3, K4 | If a ≥10 GB Intel/AMD VM appears by Nov 30 noon CT, it hosts the stretch YARN demo |
 | **The final BRD may not fit one page.** The Phase 1 BRD is about 1,150 words with 3 tables; R3 adds requirements and targets about 550 words plus one table | Roshit (R3), Slava (S5 waits on the .docx) | Decide early what to cut (§2 detail, sources, KPIs into the ROI table) so S5 isn't held up |
 | **The slide deck is optional in K4.** The Final Presentation row is 20 points | Kevin (K4), every presenter | Agree who builds the slides and by when; the outline alone isn't a deck |
 | **No executive KPI view.** The BRD promises the CRO and CFO monthly KPIs (flags reviewed within 24 h, triage hours, cost); the dashboard only counts reviewed windows | Kevin (K1/K2), Alvin (A3 draws the CRO/CFO interaction), Roshit (R3) | Either show a small KPI view, or have the BRD and diagram say the KPIs are reported from the review data, so the Stakeholder Support row isn't over-claimed |
@@ -176,6 +214,6 @@ Not fixed in the briefs on purpose. Each owner decides; the briefs point back he
 
 | Item | Owner | Needed by |
 |---|---|---|
-| Name the demo VM (a teammate's VM with at least 10 GB RAM) and record it in `STATUS.md` | Roshit | Nov 24 (wave 2) |
+| ~~Name the demo VM~~ Done 2026-11-29: Roshit's VM, local mode (`STATUS.md` Decisions) | Roshit | — |
 | Confirm what was submitted for Phase 1 on Oct 28 (BRD, diagram, pitch, question-storm notes) | Roshit | Nov 21 |
 | Optional: delete merged branches and the old lab containers on each VM | Kevin | Any time |

@@ -1,5 +1,7 @@
 # Roshit: ML layer (Spark MLlib) and the final BRD
 
+> **Update 2026-11-29:** read the README's ["Update 2026-11-29"](README.md#update-2026-11-29-read-this-first) first. It overrides this file where they differ: new dates and preconditions, Hadoop/YARN is a stretch goal, and Spark local mode is the ML layer.
+
 **Owner:** Roshit (`roshitniraula`). Area: `spark-jobs/`, `docker/spark/`, the BRD. Roshit also reviews and merges every teammate's PR; any one teammate approves Roshit's own (README "Reviews").
 **Tasks:** R1 (wave 1), R2 (wave 2), R3 (wave 3).
 **Report log:** [`reports/roshit.md`](reports/roshit.md).

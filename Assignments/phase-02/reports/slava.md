@@ -30,3 +30,16 @@ Append one entry per agent turn, newest at the bottom, then commit it together w
 - Next: run the stack-level acceptance (puller restart, Cassandra `max(traded_at)`, 24 h backfill) on a VM that fits the stack, paste the results here, then mark S0 done
 - Contract questions / blockers: none
 - Human check: tell Roshit and Kevin that live trades are back (v2), and ask Roshit to run the stack acceptance or compare with his S0 draft
+
+### 2026-11-30 17:54 CT · S0 · done
+- Did: ran the stack-level acceptance on the local stack (compose project `pmtest`: kafka, cassandra, mysql, loader, consumer, puller; this VM now has 7.4 GB). The registry was the one S2's rotation had refilled (10 active, 9 stopped), so the puller ran S0's code against live markets
+- Verified:
+  - `docker compose run --rm --no-deps --entrypoint python puller -m pytest -q -p no:cacheprovider scripts/tests` → `10 passed`
+  - `docker compose up -d puller && sleep 120` (up rather than restart: the container had been created from another branch's compose file); `grep -E "new trades|trades request failed"` → `cycle 1: 9/19 snapshots valid; 1 new trades`, then `0 new trades` for cycles 2–4; no "failed"
+  - newest trades file `data/outbox/processed/trades_04e26f57…_000001.jsonl`: `record_type` trade, `record_id` `trade:cd1af192…`, market 3399468, `traded_at` 2026-11-30T23:50:33.000Z, `valid` true, the usual keys; `raw_trade` has the v2 fields (`condition_id`, `token_id`, `outcome_index`, `proxy_wallet`, …)
+  - `cqlsh -e "SELECT max(traded_at) FROM trades_by_market"` → `2026-11-30 23:50:33.000000+0000` (today, about 1 min before it was collected)
+  - `backfill --hours 24 --outdir data` → `backfill 80989fceb8634947b25cb187c1c987ab: 1206 trades -> data/outbox/ready/trades_80989fceb8634947b25cb187c1c987ab_backfill.jsonl` (no failures; 10 active markets with 0–397 trades each, stopped markets 0). The loader processed it and the consumer wrote 222 + 527 + 299 trades within seconds. Per-market Cassandra counts equal the backfill counts (3215005: 397, 679018: 164, 3399468: 184, which includes the live trade above, stored once)
+- Files: this report, `STATUS.md`
+- Next: S0 is done. Remaining: reviews of #18 and #19, S5, S3 once R1 merges
+- Contract questions / blockers: none
+- Human check: tell Roshit and Kevin that live trades are back (v2), including the 24 h backfill

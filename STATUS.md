@@ -64,6 +64,7 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-11-19 | `17NovPhase2Reqs` | Roshit | update | Per-task branches `Phase2<Name><Task>` from this docs branch, PR per task into `main`, teammate approval for Roshit's PRs; known risks flagged to their owners in the Phase 2 README |
 | 2026-11-22 | `infra/puller-actions` | Kevin | checkout | GitHub Actions workflow `.github/workflows/puller.yml` runs the puller (discover → backfill → collect) on a hosted runner and uploads the JSONL files as the `puller-output` artifact |
 | 2026-11-22 | `infra/puller-actions` (#17) | Kevin | PR opened | Smoke run 45101341014 passed (10 markets, 3 snapshot files). Found: Data API v1 `/trades` now returns 410 (retired); puller trade collection needs a v2 migration, separate ticket |
+| 2026-11-30 | `Phase2SlavaS1` | Slava | checkout | S1: consumer retries Kafka, Cassandra and MySQL with 1–60 s backoff instead of crash-looping; keeps and retries a batch while a store is down, commits only after it's written. Acceptance passed on the `pmtest` stack (no restarts, LAG 0); 7 pytest tests in `streaming/tests/` |
 
 ## Next up
 

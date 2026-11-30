@@ -23,3 +23,11 @@ Append one entry per agent turn, newest at the bottom, then commit it together w
 - Files: `scripts/pull_polymarket.py`, `scripts/tests/test_market_rotation.py`, `docker-compose.yml`, `docs/polymarket-data-puller-spec.md`, `STATUS.md`, this report
 - Next: push, open the PR
 - Contract questions / blockers: the 48 h end-date filter is my addition; Roshit to confirm
+
+### 2026-11-30 17:42 CT · S2 · done
+- Did: pushed `Phase2SlavaS2`, opened PR #22 "ingestion: replace markets that stop trading (S2)"
+- Verified: `gh pr create ...` → https://github.com/roshitniraula/project-641/pull/22
+- Files: `STATUS.md` (PR opened row), this report
+- Next: S0 stack acceptance; reviews of #18 and #19; S5 debrief; S3 once R1 merges
+- Contract questions / blockers: Roshit to confirm the 48 h end-date filter
+- Human check: tell Roshit the live registry needs no manual `discover` anymore; the puller refills it on its own

@@ -22,3 +22,11 @@ Append one entry per agent turn, newest at the bottom, then commit it together w
 - Files: `scripts/pull_polymarket.py`, `scripts/tests/test_trades_v2.py`, `scripts/tests/fixtures/trade_v1_reference.json`, `docs/polymarket-data-puller-spec.md`, `STATUS.md`, this report
 - Next: run the stack-level acceptance on a VM that fits the stack, then open the PR
 - Contract questions / blockers: none in the contract; this VM is too small for the full stack
+
+### 2026-11-30 14:51 CT · S0 · in progress
+- Did: merged `origin/17NovPhase2Reqs` and `origin/main` (both already up to date), pushed `Phase2SlavaS0`, opened PR #20 "ingestion: collect trades from Data API v2 (S0)"
+- Verified: `gh pr create ...` → https://github.com/roshitniraula/project-641/pull/20
+- Files: `STATUS.md` (PR opened row), this report
+- Next: run the stack-level acceptance (puller restart, Cassandra `max(traded_at)`, 24 h backfill) on a VM that fits the stack, paste the results here, then mark S0 done
+- Contract questions / blockers: none
+- Human check: tell Roshit and Kevin that live trades are back (v2), and ask Roshit to run the stack acceptance or compare with his S0 draft

@@ -30,7 +30,7 @@ import os
 import sys
 import time
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -48,6 +48,9 @@ DISCOVERY_PAGE_SIZE = 100
 DISCOVERY_MAX_PAGES = 50
 BOOKS_BATCH_LIMIT = 500
 REFRESH_SECONDS = 600
+# Rotation skips markets that end sooner than this: the top of the 24h-volume list is mostly
+# tonight's games and same-day price brackets, which stop within hours and have one-sided books.
+ROTATION_MIN_HOURS_TO_END = 48
 TRADES_PAGE_SIZE = 500
 TRADES_MAX_OFFSET = 10_000  # the Data API rejects larger offsets
 TRADES_LOOKBACK_SECONDS = 60  # re-scan this far behind each cursor in case a trade is indexed late
@@ -245,49 +248,75 @@ def registry_entry(market, event):
     }, None
 
 
-def cmd_discover(args):
+def ends_before(market, cutoff):
+    """True if the market's endDate is known and earlier than `cutoff` (an aware datetime)."""
+    try:
+        end = datetime.fromisoformat(str(market.get("endDate")).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return end.tzinfo is not None and end < cutoff
+
+
+def find_markets(session, limit, order, max_per_event, exclude_market_ids=(), exclude_event_ids=(),
+                 ends_after=None):
+    """Up to `limit` tradeable markets from Gamma's events, as registry entries.
+
+    Markets in `exclude_market_ids`, every market of an event in `exclude_event_ids`, and
+    (if `ends_after` is given) markets whose endDate is before it are passed over.
+    Raises FetchError if Gamma fails or answers unexpectedly.
+    """
     params = {"closed": "false", "limit": DISCOVERY_PAGE_SIZE}
-    if args.order != "none":
-        params.update(order=args.order, ascending="false")
+    if order != "none":
+        params.update(order=order, ascending="false")
+    exclude_market_ids = {str(m) for m in exclude_market_ids}
+    exclude_event_ids = {str(e) for e in exclude_event_ids}
     selected, seen_ids, per_event, no_yes = [], set(), {}, 0
     cursor = None
-    with new_session() as session:
-        for _ in range(DISCOVERY_MAX_PAGES):
-            page = request_json(session, "GET", f"{GAMMA_URL}/events/keyset",
-                                params={**params, "after_cursor": cursor} if cursor else params)
-            events = page.get("events") if isinstance(page, dict) else None
-            if not isinstance(events, list):
-                raise FetchError("unexpected events/keyset response")
-            for event in events:
-                event_id = str(event.get("id"))
-                for market in event.get("markets") or []:
-                    market_id = str(market.get("id"))
-                    if market_id in seen_ids:
-                        continue
-                    seen_ids.add(market_id)
-                    if not is_tradeable(market):
-                        continue
-                    if args.max_per_event and per_event.get(event_id, 0) >= args.max_per_event:
-                        continue
-                    entry, reason = registry_entry(market, event)
-                    if reason == NO_YES_OUTCOME:  # e.g. Up/Down markets; common, so only counted
-                        no_yes += 1
-                        continue
-                    if entry is None:
-                        log.info("skipping market %s: %s", market_id, reason)
-                        continue
-                    selected.append(entry)
-                    per_event[event_id] = per_event.get(event_id, 0) + 1
-                    if len(selected) >= args.limit:
-                        break
-                if len(selected) >= args.limit:
+    for _ in range(DISCOVERY_MAX_PAGES):
+        page = request_json(session, "GET", f"{GAMMA_URL}/events/keyset",
+                            params={**params, "after_cursor": cursor} if cursor else params)
+        events = page.get("events") if isinstance(page, dict) else None
+        if not isinstance(events, list):
+            raise FetchError("unexpected events/keyset response")
+        for event in events:
+            event_id = str(event.get("id"))
+            if event_id in exclude_event_ids:
+                continue
+            for market in event.get("markets") or []:
+                market_id = str(market.get("id"))
+                if market_id in seen_ids or market_id in exclude_market_ids:
+                    continue
+                seen_ids.add(market_id)
+                if not is_tradeable(market):
+                    continue
+                if ends_after is not None and ends_before(market, ends_after):
+                    continue
+                if max_per_event and per_event.get(event_id, 0) >= max_per_event:
+                    continue
+                entry, reason = registry_entry(market, event)
+                if reason == NO_YES_OUTCOME:  # e.g. Up/Down markets; common, so only counted
+                    no_yes += 1
+                    continue
+                if entry is None:
+                    log.info("skipping market %s: %s", market_id, reason)
+                    continue
+                selected.append(entry)
+                per_event[event_id] = per_event.get(event_id, 0) + 1
+                if len(selected) >= limit:
                     break
-            cursor = page.get("next_cursor")
-            if len(selected) >= args.limit or not cursor or not events:
+            if len(selected) >= limit:
                 break
-
+        cursor = page.get("next_cursor")
+        if len(selected) >= limit or not cursor or not events:
+            break
     if no_yes:
         log.info("skipped %d markets with no single Yes outcome", no_yes)
+    return selected
+
+
+def cmd_discover(args):
+    with new_session() as session:
+        selected = find_markets(session, args.limit, args.order, args.max_per_event)
     if not selected:
         log.error("discover found no usable markets")
         return 1
@@ -439,8 +468,10 @@ def trade_record(trade, market, batch_id, collected_at):
 # --- Collection -------------------------------------------------------------
 
 class Collector:
-    def __init__(self, session, registry, registry_path, outdir, interval, with_trades):
+    def __init__(self, session, registry, registry_path, outdir, interval, with_trades, target_active=None):
         self.session = session
+        self.interval = interval
+        self.target_active = target_active
         self.registry = registry
         self.markets = registry["markets"]
         self.registry_path = registry_path
@@ -462,6 +493,7 @@ class Collector:
         batch_id = f"{self.run_id}:{self.cycle:06d}"
         if self.last_refresh is None or time.monotonic() - self.last_refresh >= REFRESH_SECONDS:
             self.refresh_status()
+            self.rotate()
 
         snapshots = self.collect_snapshots(batch_id)
         publish_jsonl(self.ready_dir / f"snapshots_{self.run_id}_{self.cycle:06d}.jsonl", snapshots)
@@ -479,8 +511,11 @@ class Collector:
         log.info("cycle %d: %s", self.cycle, summary)
 
     def refresh_status(self):
-        """Re-check each market via Gamma. Stopped markets stay in the cohort, marked invalid."""
+        """Re-check each active market via Gamma. A stopped market stays stopped, and stays
+        in the registry (its history and MySQL row remain), but gets no more records."""
         for market in self.markets:
+            if market["status"] != "active":
+                continue
             try:
                 data = request_json(self.session, "GET", f"{GAMMA_URL}/markets/{market['market_id']}")
             except FetchError as exc:
@@ -498,17 +533,49 @@ class Collector:
         self.last_refresh = time.monotonic()
         save_registry(self.registry_path, self.registry)
 
+    def rotate(self):
+        """Top the registry back up to target_active active markets with newly discovered ones."""
+        if not self.target_active:
+            return
+        missing = self.target_active - sum(m["status"] == "active" for m in self.markets)
+        if missing <= 0:
+            return
+        discovery = self.registry.get("discovery") or {}
+        max_per_event = discovery.get("max_per_event", 1)
+        exclude_events = {m.get("event_id") for m in self.markets if m.get("event_id")} if max_per_event == 1 else ()
+        try:
+            found = find_markets(self.session, missing, discovery.get("order", "volume24hr"), max_per_event,
+                                 exclude_market_ids={m["market_id"] for m in self.markets},
+                                 exclude_event_ids=exclude_events,
+                                 ends_after=datetime.now(UTC) + timedelta(hours=ROTATION_MIN_HOURS_TO_END))
+        except FetchError as exc:
+            log.warning("rotation: discovery failed: %s; %d active of %d target, will retry at the next refresh",
+                        exc, self.target_active - missing, self.target_active)
+            return
+        if len(found) < missing:
+            log.warning("rotation: found only %d of %d markets needed", len(found), missing)
+        if not found:
+            return
+        start = int(time.time() - self.interval)
+        for entry in found:
+            entry["status"] = "active"
+            entry["added_at"] = utc_iso()
+            self.trade_since.setdefault(entry["condition_id"], start)
+        self.markets.extend(found)
+        save_registry(self.registry_path, self.registry)
+        log.info("rotation: added %d market(s): %s", len(found), ", ".join(m["market_id"] for m in found))
+
     def collect_snapshots(self, batch_id):
-        active = [m["asset_id"] for m in self.markets if m["status"] == "active"]
+        active = [m for m in self.markets if m["status"] == "active"]
         books, error = {}, None
         if active:
             try:
-                books = self.fetch_books(active)
+                books = self.fetch_books([m["asset_id"] for m in active])
             except FetchError as exc:
                 error = str(exc)
         collected_at = utc_iso()
         return [snapshot_record(m, batch_id, collected_at, books.get(m["asset_id"]), error)
-                for m in self.markets]
+                for m in active]
 
     def fetch_books(self, asset_ids):
         books = {}
@@ -549,7 +616,7 @@ class Collector:
             since[market["condition_id"]] = max(since[market["condition_id"]], timestamp)
             records.append(record)
         self.trade_since = since
-        floor = min(since.values()) - TRADES_LOOKBACK_SECONDS
+        floor = min(since[c] for c in active) - TRADES_LOOKBACK_SECONDS  # stopped markets' cursors no longer move
         self.seen_trades = {rid: ts for rid, ts in self.seen_trades.items() if ts >= floor}
         records.sort(key=lambda r: (r["source_timestamp_s"].zfill(12), r["record_id"]))
         return records
@@ -598,7 +665,8 @@ def cmd_collect(args):
     if registry is None:
         return 1
     with new_session() as session:
-        collector = Collector(session, registry, registry_path, args.outdir, args.interval, not args.no_trades)
+        collector = Collector(session, registry, registry_path, args.outdir, args.interval, not args.no_trades,
+                              args.target_active)
         log.info("run %s: %d markets every %ss, %s cycles%s", collector.run_id, len(collector.markets),
                  args.interval, args.cycles or "unlimited", "" if collector.with_trades else ", no trades")
         next_slot = time.monotonic()
@@ -663,6 +731,9 @@ def parse_args(argv):
     collect.add_argument("--cycles", type=positive_int, help="stop after N cycles (default: run until Ctrl+C)")
     collect.add_argument("--outdir", type=Path, default=Path("data"))
     collect.add_argument("--no-trades", action="store_true", help="collect book snapshots only")
+    collect.add_argument("--target-active", type=non_negative_int, default=int(os.getenv("PULLER_MARKETS", "10")),
+                         help="replace stopped markets to keep this many active (default $PULLER_MARKETS or 10;"
+                              " 0 = never replace)")
     collect.set_defaults(func=cmd_collect)
 
     backfill = sub.add_parser("backfill", help="fetch recent trade history for the registry markets")

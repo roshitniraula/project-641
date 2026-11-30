@@ -25,6 +25,7 @@ x-python: &python
     MYSQL_PASSWORD: ${MYSQL_PASSWORD:-apppass}
     MYSQL_DATABASE: ${MYSQL_DATABASE:-polymarket}
     DATA_DIR: data
+    PULLER_MARKETS: ${PULLER_MARKETS:-10}
 
 services:
   # --- Kafka (single-node KRaft; no Zookeeper process required) ---
@@ -143,9 +144,7 @@ services:
       - -c
       - |
         [ -f data/metadata/markets.json ] || python scripts/pull_polymarket.py discover --limit $${PULLER_MARKETS} --outdir data || exit 1
-        exec python scripts/pull_polymarket.py collect --interval 30 --outdir data
-    environment:
-      PULLER_MARKETS: ${PULLER_MARKETS:-10}
+        exec python scripts/pull_polymarket.py collect --interval 30 --outdir data --target-active $${PULLER_MARKETS}
     restart: unless-stopped
 
   # Publishes completed puller files to Kafka.

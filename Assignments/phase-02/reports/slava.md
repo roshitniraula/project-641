@@ -24,3 +24,10 @@ Append one entry per agent turn, newest at the bottom, then commit it together w
 - Files: `streaming/consumer.py`, `streaming/tests/test_consumer_retry.py`, `streaming/README.md`, `.env.example`, `docker-compose.yml` (`x-python.environment` only), `STATUS.md`, this report
 - Next: push, open the PR
 - Contract questions / blockers: none
+
+### 2026-11-30 17:30 CT · S1 · done
+- Did: pushed `Phase2SlavaS1`, opened PR #21 "streaming: retry store connections instead of crash-looping (S1)"
+- Verified: `gh pr create ...` → https://github.com/roshitniraula/project-641/pull/21
+- Files: `STATUS.md` (PR opened row), this report
+- Next: S2 (market rotation) on `Phase2SlavaS2`
+- Contract questions / blockers: none

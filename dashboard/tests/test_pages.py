@@ -15,12 +15,13 @@ DASH = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(DASH))
 
 
-def _run_page(db_url: str, page: str, monkeypatch) -> AppTest:
+def _run_page(db_url: str, page: str, monkeypatch, keep: tuple = ()) -> AppTest:
     monkeypatch.setenv("DATABASE_URL", db_url)
     monkeypatch.chdir(DASH)
     # config.settings is read at import time, so drop cached modules between runs.
     for mod in ("config", "db", "state", "charts", "sources"):
-        sys.modules.pop(mod, None)
+        if mod not in keep:  # keep = modules the test has monkeypatched
+            sys.modules.pop(mod, None)
     import streamlit as st
     st.cache_data.clear()      # caches are process-global; don't leak rows between tests
     st.cache_resource.clear()  # the engine is bound to DATABASE_URL
@@ -59,3 +60,22 @@ def test_model_page_empty(tmp_path, monkeypatch):
     at = _run_page(f"sqlite:///{tmp_path / 'empty.db'}", "views/model.py", monkeypatch)
     assert not at.exception, at.exception
     assert "No scoring runs yet" in _all_text(at)
+
+
+def test_health_page_without_hadoop(tmp_path, monkeypatch):
+    """Default 7 GB stack: no Hadoop, nothing running. HDFS/YARN must read ⚪ Not running."""
+    import sources
+    down = sources.Probe(False, sources.HADOOP_ABSENT, reachable=False)
+    monkeypatch.setattr(sources, "probe_hdfs", lambda s, timeout_s=3.0: down)
+    monkeypatch.setattr(sources, "probe_yarn", lambda s, timeout_s=3.0: down)
+    monkeypatch.setattr(sources, "probe_kafka", lambda s, timeout_s=5.0: sources.Probe(False, "x", reachable=False))
+    monkeypatch.setattr(sources, "probe_cassandra", lambda s, timeout_s=5.0: sources.Probe(False, "x", reachable=False))
+    monkeypatch.setattr(sources, "probe_consumer_lag",
+                        lambda s, timeout_s=5.0: sources.Probe(True, "lag 0 messages", {"total_lag": 0}))
+    at = _run_page(f"sqlite:///{tmp_path / 'empty.db'}", "views/health.py", monkeypatch, keep=("sources",))
+    assert not at.exception, at.exception
+    table = at.dataframe[0].value.set_index("Stage")["Status"]
+    assert table[table.index.str.startswith("5 · HDFS")].item() == "⚪ Not running"
+    assert table[table.index.str.startswith("6 · YARN")].item() == "⚪ Not running"
+    assert table[table.index.str.startswith("4 · Spark")].item() == "⚪ No runs yet"
+    assert table[table.index.str.startswith("1b")].item() == "🟢 OK"

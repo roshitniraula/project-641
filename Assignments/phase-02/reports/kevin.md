@@ -28,3 +28,20 @@ Append one entry per agent turn, newest at the bottom, then commit it together w
 - Files: `dashboard/{app,charts,config,db,state}.py`, `dashboard/views/{model,market,review}.py`, `dashboard/scripts/seed_dev_data.py`, `dashboard/tests/{test_db,test_pages}.py`, `dashboard/README.md`, `.env.example`, `STATUS.md`, this report
 - Next: K2 on `Phase2KevinK2`; open the K1 PR when A1 is on `origin/main`. Seed rows left in MySQL for the human check (`--remove` cleans them).
 - Contract questions / blockers: A1 has no PR yet (Alvin), so K1 can't open its PR against `main` cleanly. Machine (README update item 4): 7 GB RAM, 3 CPUs, x86_64.
+
+### 2026-12-01 08:53 CT · K2 · in progress (acceptance passes; PR waits for A1)
+- Did: settings `WEBHDFS_URL`, `YARN_RM_URL`, `KAFKA_CONSUMER_GROUP`, `SCORER_INTERVAL_MINUTES` (+ the 3 topic names); probes `probe_hdfs` (NameNode JMX + LISTSTATUS of /polymarket), `probe_yarn` (cluster metrics + last 5 SPARK apps) on stdlib `urllib` with a 3 s timeout, `probe_consumer_lag` (kafka-python 3.0.11 `KafkaAdminClient.list_group_offsets({group: None})` vs `KafkaConsumer.end_offsets`), and `model_run_status` (🟢 if the last succeeded run < 2 × interval, ⚪ "no runs yet" when empty/missing). Health page stage table is now 0, 1, 1b, 2, 3, 4, 5, 6, with HDFS/YARN expander (YARN apps table) and lag detail. `docker-compose.yml` `x-python.environment` gains `WEBHDFS_URL`, `YARN_RM_URL`, `SCORER_INTERVAL_MINUTES`; same three in `.env.example`.
+- Skipped on purpose: `KAFKA_CONSUMER_GROUP` is already added by S1 (`origin/Phase2SlavaS1`, same line, same place), so I didn't add it to compose or `.env.example` (CONTRACTS §1: no duplicate keys). The dashboard defaults to `polymarket-sink` until S1 merges.
+- Branch base: `Phase2KevinK2` starts from `Phase2KevinK1` (stage 4 reuses K1's `fetch_model_runs`/`state.model_runs`), so it carries K1 and A1 until those merge.
+- Verified:
+  - `docker compose run --rm --no-deps -w /app/dashboard --entrypoint python dashboard -m pytest -q -p no:cacheprovider` → `26 passed` (13 new probe tests in `tests/test_sources.py`: reachable OK / reachable failing / unreachable for HDFS, YARN and lag, plus model-run freshness; AppTest of `views/health.py` with probes unreachable → HDFS and YARN rows `⚪ Not running`)
+  - `docker compose config dashboard | grep -E 'WEBHDFS_URL|MYSQL_HOST'` → both present
+  - `docker compose up -d` (default stack, no Hadoop); `docker compose restart dashboard && sleep 15 && curl -fs http://localhost:8501/ >/dev/null && echo UP` → `UP`
+  - `docker compose logs --since 1m dashboard | grep -ci traceback` → `0`
+  - Live AppTest of the health page: 0 files 🟢 3,177 published · 1 Kafka 🟢 · 1b lag 🟢 `lag 0 messages` · 2 Cassandra 🟢 24,057 trades · 3 MySQL 🟢 · 4 Spark 🟢 (from the seeded `dev-` run; no real Spark run exists here yet) · 5 HDFS ⚪ Not running · 6 YARN ⚪ Not running
+- Observation: `polymarket-trades` retains 0 messages (retention expired; no new trades since Data API v1 returned 410, see S0).
+- Human check: open the Pipeline health page and confirm HDFS and YARN show ⚪ Not running and Consumer lag shows a number.
+- Human check: Hadoop is a stretch goal (README update 2026-11-29); if the hadoop profile ever runs, confirm HDFS/YARN go 🟢 and the YARN table lists Spark apps.
+- Files: `dashboard/{config,sources}.py`, `dashboard/views/health.py`, `dashboard/tests/{test_sources,test_pages}.py`, `docker-compose.yml`, `.env.example`, `STATUS.md`, this report
+- Next: K3 (`e2e_check.py`, demo runbook); open K1/K2 PRs once A1 is on `origin/main`.
+- Contract questions / blockers: A1 has no PR yet.

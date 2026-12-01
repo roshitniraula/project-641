@@ -97,8 +97,13 @@ with right:
     details = {k: win.get(k) for k in ["window_start", "window_end", "anomaly_score", "cluster_id", "flagged_at"]
                if k in win.index}
     details["market_id"] = market_id
+    run_id = win.get("run_id") if "run_id" in win.index else None
+    details["run_id"] = run_id if run_id is not None and pd.notna(run_id) else "—"
     st.dataframe(pd.DataFrame({"field": list(details), "value": [str(v) for v in details.values()]}),
                  hide_index=True, width="stretch")
+    if details["run_id"] != "—":
+        st.caption("`run_id` is the scoring run that flagged this window; see the **Model** page for its "
+                   "elbow curve and k.")
 
 # --- End-to-end trace (build plan task 4) ---------------------------------------
 st.divider()

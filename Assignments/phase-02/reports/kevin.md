@@ -10,3 +10,21 @@ Append one entry per agent turn, newest at the bottom, then commit it together w
 - Next: …
 - Contract questions / blockers: none
 -->
+
+### 2026-12-01 08:50 CT · K1 · in progress (acceptance passes; PR waits for A1)
+- Did: Model page (`views/model.py`: latest-run KPIs, elbow curve with chosen k, cluster shares with the <5% "small" note, run history with run selector, empty state); `db.fetch_model_runs` (newest first, JSON parsed, empty frame when the table is missing); `table_stats` shows the newest `started_at` for `model_runs`; cached `state.model_runs()`; `MODEL_RUNS_TABLE` setting; `run_id` kept by `_expand_features` and shown in the drill-down's Window details with a hint to the Model page; "precision" → "reviewer agreement rate" and "Recall sanity check" → "Known-event check" in `views/review.py` and `dashboard/README.md`; seed script adds 3 `model_runs` rows (`dev-` + 32 hex = 36 chars; 2 succeeded spark-local/spark-yarn, 1 failed) and tags 7 seeded windows with the first run's `run_id`.
+- Found and fixed: the seed inserted `json.dumps(...)` strings into MySQL `JSON` columns through a reflected table, so SQLAlchemy encoded them a second time (stored as a quoted string). It now passes dicts/lists to JSON columns and serialises only for Text columns: `JSON_TYPE(features)` is `OBJECT`.
+- Deviation (agreed with my human): A1 (`sql/03_model_runs.sql`) isn't on `origin/main` yet, only on `origin/Phase2AlvinA1` (no PR opened). To save a day before the Dec 2 deadline, this branch merges `origin/Phase2AlvinA1` on top of `17NovPhase2Reqs` + `main`. The PR opens once A1 merges; the A1 commits then drop out of the diff.
+- Stack: Kafka, Cassandra and MySQL had been Exited (255) for 3 weeks on this VM (consumer crash-looping on `UnresolvableContactPoints`); `docker compose up -d` brought everything up healthy and `mysql-migrate` printed `applied /sql/03_model_runs.sql`.
+- Verified:
+  - `docker compose run --rm --no-deps -w /app/dashboard --entrypoint python dashboard -m pytest -q -p no:cacheprovider` → `11 passed` (incl. `test_pages.py`: Model page seeded + empty via AppTest)
+  - `docker compose exec dashboard python dashboard/scripts/seed_dev_data.py` → `inserted 6 markets and 51 flagged windows` / `inserted 3 model runs (run_id 'dev-*').`
+  - `… mysql … SELECT run_id, JSON_TYPE(elbow) FROM model_runs WHERE run_id LIKE "dev-%"` → 3 rows, all `ARRAY`
+  - `curl -fs http://localhost:8501/ >/dev/null && echo UP` → `UP`
+  - `docker compose logs --since 2m dashboard | grep -ci traceback` → `0`
+  - `grep -rniE "precision|recall|fraud|manipulat" dashboard/views/ dashboard/README.md | grep -vi "not evidence of manipulation" || echo CLEAN` → `CLEAN`
+  - Extra: AppTest of every page (model, market, review, overview, health) against the seeded MySQL → no exception; Model KPIs `Status=🟢 succeeded, Engine=spark-local, Chosen k=4, Windows flagged=23`
+- Human check: open http://localhost:8501 → Model with seeded data and confirm the elbow chart marks k.
+- Files: `dashboard/{app,charts,config,db,state}.py`, `dashboard/views/{model,market,review}.py`, `dashboard/scripts/seed_dev_data.py`, `dashboard/tests/{test_db,test_pages}.py`, `dashboard/README.md`, `.env.example`, `STATUS.md`, this report
+- Next: K2 on `Phase2KevinK2`; open the K1 PR when A1 is on `origin/main`. Seed rows left in MySQL for the human check (`--remove` cleans them).
+- Contract questions / blockers: A1 has no PR yet (Alvin), so K1 can't open its PR against `main` cleanly. Machine (README update item 4): 7 GB RAM, 3 CPUs, x86_64.

@@ -73,18 +73,11 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-11-30 | `Phase2SlavaS1` | Slava | checkout | S1: consumer retries Kafka, Cassandra and MySQL with 1–60 s backoff instead of crash-looping; keeps and retries a batch while a store is down, commits only after it's written. Acceptance passed on the `pmtest` stack (no restarts, LAG 0); 7 pytest tests in `streaming/tests/` |
 | 2026-11-30 | `Phase2SlavaS1` (#21) | Slava | PR opened | All S1 acceptance checks pass on the local stack; 7 tests pass |
 | 2026-12-01 | `Phase2KevinK1` | Kevin | checkout | K1: Model page (elbow, chosen k, cluster shares, run history) from `model_runs`, `run_id` on window details, "reviewer agreement rate" wording, seeded runs; seed now stores real JSON. Built on `Phase2AlvinA1` (A1 not on `main` yet); 11 tests pass |
-<<<<<<< HEAD
-| 2026-12-01 | `Phase2KevinK2` | Kevin | checkout | K2: health page stages 1b consumer lag, 4 Spark model runs, 5 HDFS, 6 YARN (⚪ Not running without the `hadoop` profile); stdlib REST probes, kafka-python 3 lag; 26 tests pass. Built on `Phase2KevinK1` |
-<<<<<<< HEAD
-| 2026-12-01 | `Phase2KevinK3` | Kevin | checkout | K3: `scripts/e2e_check.py` (7 stages, `--flagged` for the demo) and `docs/demo-runbook.md`, README current status and architecture. Live v2 trades + a Spark local run (k=4, 192 windows, 3 flagged) on this VM; e2e PASS, HDFS SKIP. Built on K2 + R1 + S0 + S1 (S2 conflicts with S0 in the puller) |
-
-| 2026-12-01 | `Phase2KevinK3` (#26) | Kevin | PR opened | Merge last: after A1, R1 #18, S0 #20, S1 #21, K1 #24, K2 #25 |
-=======
-| 2026-12-01 | `Phase2KevinK2` (#25) | Kevin | PR opened | Merge after A1 and K1 (#24) |
-=======
 | 2026-12-01 | `Phase2KevinK1` (#24) | Kevin | PR opened | Merge after A1 (carries `Phase2AlvinA1` until then) |
->>>>>>> Phase2KevinK1
->>>>>>> Phase2KevinK2
+| 2026-12-01 | `Phase2KevinK2` | Kevin | checkout | K2: health page stages 1b consumer lag, 4 Spark model runs, 5 HDFS, 6 YARN (⚪ Not running without the `hadoop` profile); stdlib REST probes, kafka-python 3 lag; 26 tests pass. Built on `Phase2KevinK1` |
+| 2026-12-01 | `Phase2KevinK2` (#25) | Kevin | PR opened | Merge after A1 and K1 (#24) |
+| 2026-12-01 | `Phase2KevinK3` | Kevin | checkout | K3: `scripts/e2e_check.py` (7 stages, `--flagged` for the demo) and `docs/demo-runbook.md`, README current status and architecture. Live v2 trades + a Spark local run (k=4, 192 windows, 3 flagged) on this VM; e2e PASS, HDFS SKIP. Built on K2 + R1 + S0 + S1 (S2 conflicts with S0 in the puller) |
+| 2026-12-01 | `Phase2KevinK3` (#26) | Kevin | PR opened | Merge last: after A1, R1 #18, S0 #20, S1 #21, K1 #24, K2 #25 |
 
 ## Next up
 

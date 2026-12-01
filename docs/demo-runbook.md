@@ -27,11 +27,13 @@ A flag means a window's trading is **statistically unusual and worth a closer lo
 | 2 | `docker compose ps -a` | `puller`, `loader`, `consumer`, `dashboard` Up; no `Restarting` | — |
 | 3 | `docker compose logs --since 2m puller \| grep "INFO cycle"` | `N/10 snapshots valid; K new trades`, **no** `HTTP 410` | — |
 | 4 | Top up the last 24 h of trades (only 2–3 tracked markets still trade until S2 merges): `docker compose run --rm --no-deps --entrypoint python puller scripts/pull_polymarket.py backfill --hours 24 --outdir data` | `backfill …: N trades -> data/outbox/ready/…` (892 on Dec 1); the consumer logs `wrote … trades` within a minute. Duplicates are skipped (same `record_id`) | < 1 min |
-| 5 | Score: `docker compose run --rm spark-scorer` | ends with `run <uuid> succeeded: engine=spark-local k=… windows=… flagged=…` (Dec 1: k=4, 192 windows, 3 flagged) | about 3 min |
+| 5 | **At T-15, not earlier** (until the scheduler exists): score with `docker compose run --rm spark-scorer`. The health page's Spark row is 🟢 only while the last success is under 30 min old (2 × `SCORER_INTERVAL_MINUTES`); a T-60 run shows 🔴 on stage. | ends with `run <uuid> succeeded: engine=spark-local k=… windows=… flagged=…` (Dec 1: k=4, 192 windows, 3 flagged) | about 3 min |
 | 6 | `docker compose run --rm --no-deps --entrypoint python dashboard scripts/e2e_check.py --flagged` | 7 lines, none FAIL, `RESULT: PASS`, exit 0; HDFS is SKIP | about 10 s |
 | 7 | Open http://localhost:8501 → **Pipeline health** | stages 0–4 🟢; 5 HDFS and 6 YARN ⚪ Not running (expected) | — |
 
-If the scheduler (S3) has merged, it starts scoring by itself; step 5 is then optional, and the Model page shows the scheduled runs.
+If the scheduler (S3) has merged, it scores every 15 min by itself; step 5 is then optional, and the Model page shows the scheduled runs.
+
+**Dec 1 browser walk-through** (Chromium, 1440×900, this VM; machine time only, excluding talking): Pipeline health 14 s to fully render on first load · Flagged windows → row → Open drill-down 22 s · Fetch raw trades + rules text 4 s · Model page 10 s · `e2e_check.py --flagged` 7 s. Open every page once before going on stage so the first load isn't on stage.
 
 **Keep a terminal open** at the repo root for the e2e check, with the font enlarged. Before going on stage, set the dashboard sidebar to **Time range: Last 24 hours**.
 

@@ -86,3 +86,19 @@ Append one entry per agent turn, newest at the bottom, then commit it together w
 - Files: `STATUS.md`, this report
 - Next: after each upstream merge, `git merge origin/main` into the open K branches so their diffs shrink to dashboard-only; K4.
 - Contract questions / blockers: A1 still has no PR; Alvin needs to open it so the chain can start.
+
+### 2026-12-01 09:38 CT · K1, K2, K3 · browser check and timed walk-through (this VM; demo-VM dry run still to do)
+- Did: opened the Model and Pipeline health pages in a real browser (Playwright Chromium 1.49, 1440×900, against the live stack) and walked the runbook's 3-minute path with a timer, screenshots and a video. Pages look right: Model shows 🟢 succeeded / spark-local / k=4 (source: elbow) / 3 of 192, the elbow chart marks "chosen k = 4" where the curve bends, cluster shares mark "1.0% · small" with its caption, run history lists run 8d528c93; health shows stages 0–4 🟢 and 5 HDFS / 6 YARN ⚪ Not running; drill-down shows the rules text and "Spark counted 2 … Cassandra returned 2 ✔".
+- Fixed what the browser showed:
+  - K1 (`views/model.py`): the KPI captions ("27 min ago", app id, "source: elbow", "of 192 scored") had ↑ arrows that read as increases → `delta_arrow="off"`.
+  - K2 (`views/health.py`): the stage table showed literal backticks (cells don't render Markdown) → stripped for display.
+  - K3 (`docs/demo-runbook.md`): the Spark row is 🟢 only while the last success is under 30 min old, and there's no scheduler yet (S3), so a T-60 scoring run would be 🔴 on stage → score at **T-15**. Added the measured timings and "open every page once before going on stage".
+  - Merged K1 → K2 → K3 (clean).
+- Dry-run timings (machine time on this VM, no talking): Pipeline health 14.1 s first render · Flagged windows → Open drill-down 22.2 s · Fetch raw trades + rules text 3.5 s · Model page 9.8 s · browser path 49.6 s total · `e2e_check.py --flagged` 7.3 s wall, `RESULT: PASS (6 pass, 0 fail, 1 skip)`. That leaves about 2 min of the 3-minute slot for talking.
+- Verified: dashboard `pytest` → `26 passed` (K2/K3), `11 passed` (K1); `curl -fs http://localhost:8501/` → `UP`.
+- Backup material (not committed; `data/`-style local files): `~/demo-backup-2026-12-01/` holds `1-pipeline-health.png`, `2-flagged-windows.png`, `3-market-drilldown.png`, `4-model.png`, `health-tall.png`, `model-tall.png`, `e2e_flagged.txt` and `demo-path-walkthrough.webm` (50 s, silent, automated clicks).
+- Human check: the dry run on **Roshit's VM** (aarch64, S0 needed for fresh trades) with all presenters and a timer; paste the per-section times here. I can't reach that VM from here.
+- Human check: the recording above is an automated walk on this VM, so record the real 3-minute narrated capture on the demo VM at the dry run.
+- Files: `dashboard/views/model.py` (K1), `dashboard/views/health.py` (K2), `docs/demo-runbook.md` (K3), this report
+- Next: K4 (outline, demo script, Q&A); Roshit builds the PowerPoint.
+- Contract questions / blockers: A1 still has no PR.

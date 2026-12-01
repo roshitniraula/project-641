@@ -201,6 +201,37 @@ services:
       mysql:
         condition: service_healthy
 
+  # One-shot, on every `up`: apply sql/03_*.sql and later (idempotent) to the existing MySQL volume,
+  # which never re-runs docker-entrypoint-initdb.d. Services that need these tables depend on it
+  # with condition: service_completed_successfully.
+  mysql-migrate:
+    image: mysql:8.0
+    container_name: polymarket-mysql-migrate
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ./sql:/sql:ro
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
+      MYSQL_PWD: ${MYSQL_ROOT_PASSWORD:-rootpass}   # read by the mysql client; no password-on-command-line warning
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        # On a brand-new volume the health check can pass before the TCP server is up.
+        i=0
+        until mysql -h mysql -uroot -e 'SELECT 1' >/dev/null 2>&1; do
+          i=$$((i + 1))
+          [ "$$i" -ge 30 ] && { echo "mysql not reachable on mysql:3306"; exit 1; }
+          sleep 2
+        done
+        for f in /sql/0[3-9]_*.sql /sql/[1-9][0-9]_*.sql; do
+          [ -e "$$f" ] || continue
+          mysql -h mysql -uroot < "$$f" || exit 1
+          echo "applied $$f"
+        done
+    restart: "no"
+
 volumes:
   kafka_data:
   cassandra_data:

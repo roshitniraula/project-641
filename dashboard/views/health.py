@@ -85,7 +85,8 @@ st.dataframe(pd.DataFrame([
     {"Stage": "4 · Spark model runs (MLlib K-means)", "Status": model_badge(mp), "Detail": mp.summary},
     {"Stage": "5 · HDFS (archive, features, models)", "Status": badge(hp.ok, hp.reachable), "Detail": hp.summary},
     {"Stage": "6 · YARN (Spark on Hadoop)", "Status": badge(yp.ok, yp.reachable), "Detail": yp.summary},
-]), hide_index=True, width="stretch",
+]).assign(Detail=lambda d: d["Detail"].str.replace("`", "", regex=False)),  # table cells don't render Markdown
+    hide_index=True, width="stretch",
     column_config={"Detail": st.column_config.TextColumn(width="large")})
 st.caption(f"Model runs are 🟢 when the last successful run is under {2 * settings.scorer_interval_minutes} min old "
            "(twice the scheduler interval). HDFS and YARN are an opt-in Compose profile (`hadoop`): "

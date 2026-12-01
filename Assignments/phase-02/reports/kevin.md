@@ -79,3 +79,10 @@ Append one entry per agent turn, newest at the bottom, then commit it together w
 - Files: `scripts/e2e_check.py`, `docs/demo-runbook.md`, `README.md`, `STATUS.md`, this report
 - Next: K4 (presentation outline, demo script, Q&A); open K1/K2/K3 PRs as their preconditions merge.
 - Contract questions / blockers: A1 (no PR), R1 #18, S0 #20, S1 #21 unmerged; K3's PR can't be clean against `main` until they merge.
+
+### 2026-12-01 09:21 CT · K1, K2, K3 · PRs opened (not to be merged yet)
+- Did: opened #24 (K1), #25 (K2) and #26 (K3) into `main` with the brief's titles. Each body says what must merge first. Agreed merge order: A1 → R1 #18, S0 #20, S1 #21 → K1 #24 → K2 #25 → K3 #26. Nothing merged by me. Added a "PR opened" row per branch in `STATUS.md` and carried the rows up the stack (K1 → K2 → K3 merges).
+- Verified: `gh pr create …` → https://github.com/roshitniraula/project-641/pull/24, /25, /26; `git fetch --all` beforehand → `main` still at b45310c (#17), no new teammate pushes.
+- Files: `STATUS.md`, this report
+- Next: after each upstream merge, `git merge origin/main` into the open K branches so their diffs shrink to dashboard-only; K4.
+- Contract questions / blockers: A1 still has no PR; Alvin needs to open it so the chain can start.

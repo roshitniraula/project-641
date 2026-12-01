@@ -45,3 +45,16 @@ Append one entry per agent turn, newest at the bottom, then commit it together w
 - Files: `dashboard/{config,sources}.py`, `dashboard/views/health.py`, `dashboard/tests/{test_sources,test_pages}.py`, `docker-compose.yml`, `.env.example`, `STATUS.md`, this report
 - Next: K3 (`e2e_check.py`, demo runbook); open K1/K2 PRs once A1 is on `origin/main`.
 - Contract questions / blockers: A1 has no PR yet.
+
+### 2026-12-01 08:58 CT · K4 prep · in progress
+- Did: reviewed the S5 debrief (PR #23, the debrief's "Human check" for Kevin) against `STATUS.md` Decisions/Log, `git log origin/main`, the PR list and Roshit's R1 entry. Posted 5 corrections as a review comment on #23: (1) the "Scope" change contradicts Decision 2026-10-22 (local mode + opt-in Hadoop was decided then; YARN came back Nov 19 and was dropped Nov 29); (2) R1 parity matched the *features* to 1.4e-13 but the top-20 flags only 17/20 and 20/20; (3) R1 (#18) is unmerged, so "pandas until Nov 28" should read "MLlib ready on Nov 28"; (4) the v1 410 was caught Nov 22 by the Actions smoke run (#17), and live v2 trades now flow, so the demo uses fresh trades; (5) the Phase 1 stack merged at ~21:40 CT Oct 27, not Oct 28.
+- Demo plan change: live data is flowing again, so the K3 runbook and K4 demo script will trace a **fresh live trade** (newest `trades_*.jsonl`, which `e2e_check.py` picks by default), not the backfilled October data. The backfill moves to the fallback ("if Polymarket is down, the backfilled data is already in Cassandra"). The README's "Data on Roshit's VM" `--end 2026-10-22T21:00` workaround is no longer needed for the demo.
+- Verified:
+  - `gh pr review 23 --comment …` → `kevinonomah COMMENTED 2026-12-01T14:58:21Z`
+  - `grep -n "Spark runs in its own container (local mode)" STATUS.md` → Decision row dated 2026-10-22
+  - `gh pr list --state all` → #18, #20, #21, #22 still OPEN; #17 merged 2026-11-23
+- Caveat, this VM: the puller here still runs the pre-S0 code (this checkout doesn't have `origin/Phase2SlavaS0`), so it logs `trades request failed: HTTP 410` and the newest trades file is from 2026-10-28. Fresh trades reach this VM once S0 (#20) merges. The demo runs on Roshit's VM, which needs S0 merged (or checked out) before the dry run.
+- Files: this report
+- Next: K3 (`scripts/e2e_check.py`, `docs/demo-runbook.md` built around a fresh trade), then K4.
+- Contract questions / blockers: A1 still has no PR (blocks K1/K2 PRs); S0 #20 must merge for fresh trades on the demo VM.
+- Human check: confirm in the team chat that Roshit's VM shows new `trades_*.jsonl` files from today before the Dec 1 dry run.

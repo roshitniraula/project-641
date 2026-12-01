@@ -70,6 +70,8 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-11-30 | `Phase2SlavaS0` | Slava | checkout | S0: puller collects trades from Data API v2 (`/v2/trades`, `condition_id` filter, cursor paging, limit 1000); same JSONL format and `record_id`; 10 pytest tests in `scripts/tests/` |
 | 2026-11-30 | `Phase2SlavaS0` (#20) | Slava | PR opened | 10 tests pass; live backfill got 19 v2 trades with the same record format and `record_id`. Stack-level acceptance still to run on a VM that fits the stack |
 | 2026-11-30 | `Phase2SlavaS0` (#20) | Slava | verified | Stack acceptance passed: live v2 trades reach Cassandra (`max(traded_at)` 2026-11-30 23:50 UTC); 24 h backfill 1,206 trades, per-market Cassandra counts match |
+| 2026-11-30 | `Phase2SlavaS1` | Slava | checkout | S1: consumer retries Kafka, Cassandra and MySQL with 1–60 s backoff instead of crash-looping; keeps and retries a batch while a store is down, commits only after it's written. Acceptance passed on the `pmtest` stack (no restarts, LAG 0); 7 pytest tests in `streaming/tests/` |
+| 2026-11-30 | `Phase2SlavaS1` (#21) | Slava | PR opened | All S1 acceptance checks pass on the local stack; 7 tests pass |
 | 2026-12-01 | `Phase2KevinK1` | Kevin | checkout | K1: Model page (elbow, chosen k, cluster shares, run history) from `model_runs`, `run_id` on window details, "reviewer agreement rate" wording, seeded runs; seed now stores real JSON. Built on `Phase2AlvinA1` (A1 not on `main` yet); 11 tests pass |
 | 2026-12-01 | `Phase2KevinK2` | Kevin | checkout | K2: health page stages 1b consumer lag, 4 Spark model runs, 5 HDFS, 6 YARN (⚪ Not running without the `hadoop` profile); stdlib REST probes, kafka-python 3 lag; 26 tests pass. Built on `Phase2KevinK1` |
 

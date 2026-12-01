@@ -66,12 +66,9 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-11-22 | `infra/puller-actions` (#17) | Kevin | PR opened | Smoke run 45101341014 passed (10 markets, 3 snapshot files). Found: Data API v1 `/trades` now returns 410 (retired); puller trade collection needs a v2 migration, separate ticket |
 | 2026-11-30 | `Phase2AlvinA1` | Alvin | checkout | A1: MySQL `model_runs` (`sql/03_model_runs.sql`, CONTRACTS §5 verbatim) and the `mysql-migrate` one-shot that applies `sql/03+` to existing volumes on every `up`. Unblocks R1 (#18), K1, K2, then S3 |
 | 2026-12-01 | `Phase2KevinK1` | Kevin | checkout | K1: Model page (elbow, chosen k, cluster shares, run history) from `model_runs`, `run_id` on window details, "reviewer agreement rate" wording, seeded runs; seed now stores real JSON. Built on `Phase2AlvinA1` (A1 not on `main` yet); 11 tests pass |
-<<<<<<< HEAD
+| 2026-12-01 | `Phase2KevinK1` (#24) | Kevin | PR opened | Merge after A1 (carries `Phase2AlvinA1` until then) |
 | 2026-12-01 | `Phase2KevinK2` | Kevin | checkout | K2: health page stages 1b consumer lag, 4 Spark model runs, 5 HDFS, 6 YARN (⚪ Not running without the `hadoop` profile); stdlib REST probes, kafka-python 3 lag; 26 tests pass. Built on `Phase2KevinK1` |
 | 2026-12-01 | `Phase2KevinK2` (#25) | Kevin | PR opened | Merge after A1 and K1 (#24) |
-=======
-| 2026-12-01 | `Phase2KevinK1` (#24) | Kevin | PR opened | Merge after A1 (carries `Phase2AlvinA1` until then) |
->>>>>>> Phase2KevinK1
 
 ## Next up
 

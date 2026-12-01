@@ -51,13 +51,13 @@ last = runs.iloc[0]
 st.subheader("Latest run")
 c = st.columns(4)
 c[0].metric("Status", f"{STATUS_ICON.get(last['status'], '⚪')} {last['status']}", _age(last["started_at"]),
-            delta_color="off")
+            delta_color="off", delta_arrow="off")
 c[1].metric("Engine", last["engine"] or "—", last["spark_app_id"] if pd.notna(last["spark_app_id"]) else None,
-            delta_color="off")
+            delta_color="off", delta_arrow="off")
 c[2].metric("Chosen k", _int(last["k"]), f"source: {last['k_source']}" if pd.notna(last["k_source"]) else None,
-            delta_color="off")
+            delta_color="off", delta_arrow="off")
 c[3].metric("Windows flagged", _int(last["windows_flagged"]),
-            f"of {_int(last['windows_scored'])} scored", delta_color="off")
+            f"of {_int(last['windows_scored'])} scored", delta_color="off", delta_arrow="off")
 if last["status"] == "failed" and pd.notna(last["error"]):
     st.error(f"Latest run failed: {last['error']}")
 

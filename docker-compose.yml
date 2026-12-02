@@ -28,6 +28,9 @@ x-python: &python
     KAFKA_CONSUMER_GROUP: ${KAFKA_CONSUMER_GROUP:-polymarket-sink}
     STORE_RETRY_MAX_SECONDS: ${STORE_RETRY_MAX_SECONDS:-60}
     PULLER_MARKETS: ${PULLER_MARKETS:-10}
+    WEBHDFS_URL: ${WEBHDFS_URL:-http://namenode:9870}
+    YARN_RM_URL: ${YARN_RM_URL:-http://resourcemanager:8088}
+    SCORER_INTERVAL_MINUTES: ${SCORER_INTERVAL_MINUTES:-15}
 
 # Spark services (spark-scorer, and the scheduler in S3) share this. YAML merges are shallow, so
 # the environment repeats every x-python variable; services using it add no environment: of

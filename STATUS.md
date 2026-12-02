@@ -67,6 +67,9 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-11-22 | `infra/puller-actions` (#17) | Kevin | PR opened | Smoke run 45101341014 passed (10 markets, 3 snapshot files). Found: Data API v1 `/trades` now returns 410 (retired); puller trade collection needs a v2 migration, separate ticket |
 | 2026-11-28 | `Phase2RoshitR1` | Roshit | checkout | R1: PySpark MLlib scorer, Spark image, launcher, parity check. Spark local mode on this aarch64 VM |
 | 2026-11-28 | `Phase2RoshitR1` | Roshit | PR opened | R1 acceptance passed in local mode: elbow k=5, 768 windows, 28 flagged (Oct 21–22); parity OK on two periods; lock exit 75; empty period exit 2 |
+| 2026-11-30 | `Phase2SlavaS0` | Slava | checkout | S0: puller collects trades from Data API v2 (`/v2/trades`, `condition_id` filter, cursor paging, limit 1000); same JSONL format and `record_id`; 10 pytest tests in `scripts/tests/` |
+| 2026-11-30 | `Phase2SlavaS0` (#20) | Slava | PR opened | 10 tests pass; live backfill got 19 v2 trades with the same record format and `record_id`. Stack-level acceptance still to run on a VM that fits the stack |
+| 2026-11-30 | `Phase2SlavaS0` (#20) | Slava | verified | Stack acceptance passed: live v2 trades reach Cassandra (`max(traded_at)` 2026-11-30 23:50 UTC); 24 h backfill 1,206 trades, per-market Cassandra counts match |
 | 2026-11-30 | `Phase2AlvinA1` | Alvin | checkout | A1: MySQL `model_runs` (`sql/03_model_runs.sql`, CONTRACTS §5 verbatim) and the `mysql-migrate` one-shot that applies `sql/03+` to existing volumes on every `up`. Unblocks R1 (#18), K1, K2, then S3 |
 | 2026-12-01 | `Phase2AlvinA1` (#28) | Alvin | PR opened | A1: MySQL `model_runs` table and `mysql-migrate` one-shot ready for Roshit's review |
 | 2026-12-02 | `Phase2AlvinA1` (#28) | Roshit | merged | A1 on `main`; `mysql-migrate` applied `03_model_runs.sql` on the demo VM's existing volume |

@@ -63,6 +63,9 @@ Add each variable to `.env.example` in the task that introduces it, with a one-l
 | `SCORER_INTERVAL_MINUTES` | `15` | `15` | S3 | `scheduler` |
 | `SCHEDULER_INITIAL_DELAY_SECONDS` | `120` | `180` | S3 | `scheduler` |
 | `SCORER_HOURS` | `24` | `24` | S3 | `scheduler` (passed as `--hours`) |
+| `SCORE_THRESHOLD` | `2.0` | `2.0` | S3 (2026-12-02) | `scheduler` (passed as `--threshold`) |
+| `SCORE_MIN_TRADES` | `3` | `3` | S3 (2026-12-02) | `scheduler` (passed as `--min-trades`) |
+| `MODEL_KEEP_RUNS` | `48` | `48` | S3 (2026-12-02) | `scheduler` (run directories kept under a `file://` `MODEL_DIR`/`FEATURES_DIR`) |
 | `MODEL_RUNS_TABLE` | `model_runs` | same | K1 | dashboard `config.py` |
 | `STORE_RETRY_MAX_SECONDS` | `60` | `60` | S1 | `streaming/consumer.py` |
 | `KAFKA_CONSUMER_GROUP` | `polymarket-sink` (already read by the consumer) | same | S1 (documented) | consumer, K2 |

@@ -62,12 +62,20 @@ x-spark: &spark
     FEATURES_DIR: ${FEATURES_DIR:-file:///app/data/features}
     HADOOP_CONF_DIR: /app/docker/hadoop/conf
     HADOOP_USER_NAME: ${HADOOP_USER_NAME:-root}
+    # Scheduled scoring (S3): scripts/schedule_scorer.sh
+    SCORER_INTERVAL_MINUTES: ${SCORER_INTERVAL_MINUTES:-15}
+    SCHEDULER_INITIAL_DELAY_SECONDS: ${SCHEDULER_INITIAL_DELAY_SECONDS:-120}
+    SCORER_HOURS: ${SCORER_HOURS:-24}
+    SCORE_THRESHOLD: ${SCORE_THRESHOLD:-2.0}
+    SCORE_MIN_TRADES: ${SCORE_MIN_TRADES:-3}
+    MODEL_KEEP_RUNS: ${MODEL_KEEP_RUNS:-48}
 
 services:
   # --- Kafka (single-node KRaft; no Zookeeper process required) ---
   kafka:
     image: apache/kafka:3.9.1
     container_name: polymarket-kafka
+    restart: unless-stopped   # back after a VM reboot (R8)
     mem_limit: 1g   # hard cap so one service can't exhaust a 7 GB VM (no swap)
     ports:
       - "9092:9092"
@@ -119,6 +127,7 @@ services:
   cassandra:
     image: cassandra:4.1
     container_name: polymarket-cassandra
+    restart: unless-stopped   # back after a VM reboot (R8)
     mem_limit: 1400m   # hard cap so one service can't exhaust a 7 GB VM (no swap)
     ports:
       - "9042:9042"
@@ -151,6 +160,7 @@ services:
   mysql:
     image: mysql:8.0
     container_name: polymarket-mysql
+    restart: unless-stopped   # back after a VM reboot (R8)
     mem_limit: 700m   # hard cap so one service can't exhaust a 7 GB VM (no swap)
     ports:
       - "3306:3306"
@@ -278,6 +288,20 @@ services:
       cassandra-init:
         condition: service_completed_successfully
       mysql-migrate:   # model_runs must exist before a run inserts its row (A1)
+        condition: service_completed_successfully
+      mysql:
+        condition: service_healthy
+
+  # Scheduled Spark scoring (S3): spark-jobs/submit.sh every SCORER_INTERVAL_MINUTES, one run at a time.
+  scheduler:
+    <<: *spark
+    container_name: polymarket-scheduler
+    entrypoint: ["scripts/schedule_scorer.sh"]
+    restart: unless-stopped
+    depends_on:
+      cassandra-init:
+        condition: service_completed_successfully
+      mysql-migrate:
         condition: service_completed_successfully
       mysql:
         condition: service_healthy

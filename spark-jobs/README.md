@@ -45,6 +45,21 @@ docker compose run --rm --entrypoint python scorer spark-jobs/parity_check.py da
 
 **Login fix in `submit.sh`:** Compose runs the container as `${UID}:${GID}`, which has no passwd entry in the image. `submit.sh` repeats the image's libnss-wrapper workaround, with a fix: the image's version puts a `:` in the comment field, which shifts Java's `user.home` and makes `spark-submit` fail with "basedir must be absolute".
 
+## Scheduled runs
+
+The `scheduler` service (default stack, `restart: unless-stopped`) runs `scripts/schedule_scorer.sh`: after `SCHEDULER_INITIAL_DELAY_SECONDS` (120) it calls `spark-jobs/submit.sh --hours $SCORER_HOURS --threshold $SCORE_THRESHOLD --min-trades $SCORE_MIN_TRADES` every `SCORER_INTERVAL_MINUTES` (15), counted from the start of each run. submit.sh's lock keeps it to one run at a time, so a manual `spark-scorer` run during a scheduled one exits 75, and the other way round. A failed run never stops the loop. After each successful run it keeps only the newest `MODEL_KEEP_RUNS` (48) run directories under `data/models` and `data/features`. Each run logs one line:
+
+```
+scheduler: run finished status=<succeeded|nothing-to-score|skipped|failed> exit=<0|2|75|1> duration=<s>s next_in=<s>s
+```
+
+```
+docker compose logs -f scheduler                 # watch it
+docker compose stop scheduler                    # pause scheduled scoring (stops in under 5 s, even mid-run)
+docker compose up -d scheduler                   # resume
+SCORER_INTERVAL_MINUTES=5 docker compose up -d scheduler   # change the interval (or set it in .env)
+```
+
 ## Scope
 1. Pull recent trades from Cassandra; join market metadata from MySQL
 2. Bucket trades into time windows per market (e.g. 15-min buckets)

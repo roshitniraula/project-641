@@ -51,12 +51,13 @@ REFRESH_SECONDS = 600
 # Rotation skips markets that end sooner than this: the top of the 24h-volume list is mostly
 # tonight's games and same-day price brackets, which stop within hours and have one-sided books.
 ROTATION_MIN_HOURS_TO_END = 48
-TRADES_PAGE_SIZE = 500
-TRADES_MAX_OFFSET = 10_000  # the Data API rejects larger offsets
+TRADES_PAGE_SIZE = 1000  # Data API v2 maximum; limit=1001 returns HTTP 400
+TRADES_MAX_PAGES = 10  # stop paging after this many trades in one fetch (v1 capped offsets at 10,000)
 TRADES_LOOKBACK_SECONDS = 60  # re-scan this far behind each cursor in case a trade is indexed late
 # Public profile fields the Data API attaches to each trade. Features are
 # per market, so these are dropped before storing the raw trade.
-TRADE_PROFILE_FIELDS = frozenset({"name", "pseudonym", "bio", "profileImage", "profileImageOptimized"})
+TRADE_PROFILE_FIELDS = frozenset({"name", "pseudonym", "bio", "profileImage", "profileImageOptimized",
+                                  "profile_image", "profile_image_optimized"})
 NO_YES_OUTCOME = "no single Yes outcome"
 
 log = logging.getLogger("pull_polymarket")
@@ -410,35 +411,40 @@ def snapshot_record(market, batch_id, collected_at, book, request_error):
 
 def fetch_trades(session, condition_ids, oldest):
     """Return raw trades for these markets, newest first, paging back to `oldest` (epoch seconds)."""
-    raw, offset = [], 0
-    while True:
+    raw, cursor = [], None
+    for _ in range(TRADES_MAX_PAGES):
+        params = {"condition_id": ",".join(condition_ids), "limit": TRADES_PAGE_SIZE}
+        if cursor:
+            params["cursor"] = cursor
         # parse_float=str keeps prices and sizes as the API's exact decimal text.
-        page = request_json(session, "GET", f"{DATA_API_URL}/trades", parse_float=str,
-                            params={"market": ",".join(condition_ids), "limit": TRADES_PAGE_SIZE, "offset": offset})
-        if not isinstance(page, list):
+        body = request_json(session, "GET", f"{DATA_API_URL}/v2/trades", parse_float=str, params=params)
+        page = body.get("data") if isinstance(body, dict) else None
+        pagination = body.get("pagination") if isinstance(body, dict) else None
+        if not isinstance(page, list) or not isinstance(pagination, dict):
             raise FetchError("unexpected trades response")
         raw.extend(page)
         last = page[-1] if page else None
-        if (len(page) < TRADES_PAGE_SIZE or not isinstance(last, dict)
+        cursor = pagination.get("next_cursor")
+        if (not pagination.get("has_more") or not cursor or not isinstance(last, dict)
                 or not isinstance(last.get("timestamp"), int) or last["timestamp"] < oldest):
             return raw
-        offset += TRADES_PAGE_SIZE
-        if offset >= TRADES_MAX_OFFSET:
-            log.warning("over %d trades since %s; older ones were not fetched",
-                        TRADES_MAX_OFFSET, utc_iso(datetime.fromtimestamp(oldest, UTC)))
-            return raw
+    log.warning("over %d trades since %s; older ones were not fetched",
+                TRADES_MAX_PAGES * TRADES_PAGE_SIZE, utc_iso(datetime.fromtimestamp(oldest, UTC)))
+    return raw
 
 
 def trade_record(trade, market, batch_id, collected_at):
+    # Data API v2 field names; same identity fields in the same order as v1
+    # (transactionHash, asset, ..., proxyWallet), so a trade keeps its v1 record_id.
     identity = "|".join(str(trade.get(k)) for k in
-                        ("transactionHash", "asset", "side", "price", "size", "timestamp", "proxyWallet"))
+                        ("transaction_hash", "token_id", "side", "price", "size", "timestamp", "proxy_wallet"))
     price, size = parse_decimal(trade.get("price")), parse_decimal(trade.get("size"))
     timestamp = trade["timestamp"]
     if trade.get("side") not in ("BUY", "SELL"):
         error = "invalid side"
     elif price is None or size is None or not 0 < price < 1 or size <= 0:
         error = "invalid numeric value"
-    elif not trade.get("asset") or not trade.get("transactionHash"):
+    elif not trade.get("token_id") or not trade.get("transaction_hash"):
         error = "missing trade identifiers"
     else:
         error = None
@@ -449,13 +455,13 @@ def trade_record(trade, market, batch_id, collected_at):
         "batch_id": batch_id,
         "market_id": market["market_id"],
         "condition_id": market["condition_id"],
-        "asset_id": str(trade["asset"]) if trade.get("asset") else None,
+        "asset_id": str(trade["token_id"]) if trade.get("token_id") else None,
         "outcome": trade.get("outcome"),
         "side": trade.get("side"),
         "price": decimal_str(price) if price is not None else None,
         "size": decimal_str(size) if size is not None else None,
-        "proxy_wallet": trade.get("proxyWallet"),
-        "transaction_hash": trade.get("transactionHash"),
+        "proxy_wallet": trade.get("proxy_wallet"),
+        "transaction_hash": trade.get("transaction_hash"),
         "traded_at": utc_iso(datetime.fromtimestamp(timestamp, UTC)),
         "source_timestamp_s": str(timestamp),
         "collected_at": collected_at,
@@ -605,7 +611,7 @@ class Collector:
         since = dict(self.trade_since)
         records = []
         for trade in raw:
-            market = active.get(trade.get("conditionId")) if isinstance(trade, dict) else None
+            market = active.get(trade.get("condition_id")) if isinstance(trade, dict) else None
             timestamp = trade.get("timestamp") if market else None
             if not isinstance(timestamp, int) or timestamp < cutoff[market["condition_id"]]:
                 continue

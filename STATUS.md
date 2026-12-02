@@ -111,6 +111,7 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-12-02 | `Phase2SlavaS5` (#23 via #39) | Roshit | merged | S5 debrief on `main` with Kevin's review corrections (300 words, ½ page) |
 | 2026-12-02 | `17NovPhase2Reqs` (#16) | Roshit | merged | Marked merged by GitHub: its docs reached `main` with A1 |
 | 2026-12-02 | `Phase2RoshitWrapup` | Roshit | PR opened | Wrap-up: README status, runbook re-timed on the demo VM, presentation docs (scheduler, trade floor), dashboard caption wording, final deck (.pptx/.pdf) in deliverables |
+| 2026-12-02 | `Phase2RoshitA3edit` | Roshit | checkout | A3 diagram cleanup: removed the Hadoop future-work box (YARN, HDFS, F17–F19) and its legend entries, the OPEN line, the "Not drawn" line and the subtitle under the title (.drawio/.svg/.png) |
 
 ## Next up
 

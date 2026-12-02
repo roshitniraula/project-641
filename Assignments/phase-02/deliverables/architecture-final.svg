@@ -1,16 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1760" viewBox="0 0 2400 1760" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1700" viewBox="0 0 2400 1700" role="img" aria-labelledby="title desc">
 <title id="title">Polymarket Market Surveillance Platform — Architecture Diagram (Phase 2, final)</title>
-<desc id="desc">Puller polls three Polymarket APIs into JSONL files; a loader publishes them to three Kafka topics; a consumer writes Cassandra and MySQL; a Spark MLlib K-means scorer reads both, writes flagged windows and model_runs to MySQL and its model and features to Parquet files; a Streamlit dashboard shows them for human review. Hadoop HDFS and YARN are drawn dashed as future work.</desc>
+<desc id="desc">Puller polls three Polymarket APIs into JSONL files; a loader publishes them to three Kafka topics; a consumer writes Cassandra and MySQL; a Spark MLlib K-means scorer reads both, writes flagged windows and model_runs to MySQL and its model and features to Parquet files; a Streamlit dashboard shows them for human review.</desc>
 <defs><filter id="shadow" x="-15%" y="-15%" width="130%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#19324c" flood-opacity=".08"/></filter>
 <marker id="m-ingest" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f7f86"/></marker>
 <marker id="m-batch" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7553b3"/></marker>
 <marker id="m-query" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b3a4d"/></marker>
 <marker id="m-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8b9aab"/></marker>
-<marker id="m-future" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a08cc8"/></marker>
 <style>text{font-family:"Liberation Sans",Inter,Arial,sans-serif;fill:#172b43}.title{font-size:43px;font-weight:700}.subtitle{font-size:20px;fill:#53677d}.bt{font-size:19px;font-weight:700;letter-spacing:.5px}.bs{font-size:15px;fill:#62768b}.nt{font-size:20px;font-weight:700}.ns{font-size:15px;fill:#52677d}.tiny{font-size:13.5px;fill:#5a6e83}.flow{font-size:13.5px;font-weight:700}.fs{font-size:12px}.tag{font-size:11px;font-weight:700;letter-spacing:.4px}.lh{font-size:15px;font-weight:700}.lt{font-size:14px;fill:#3e4f63}.oh{font-size:15px;font-weight:700;fill:#92540c}.oc{font-size:14px;fill:#76531f}</style></defs>
-<rect width="2400" height="1760" fill="#ffffff"/>
+<rect width="2400" height="1700" fill="#ffffff"/>
 <text x="70" y="76" class="title">Polymarket Market Surveillance Platform</text>
-<text x="72" y="112" class="subtitle">Architecture diagram · Phase 2 final · solid = in the code on main · dashed = future work · flags are for human review</text>
 <rect x="2079" y="44" width="251" height="38" rx="19" fill="#eef2f7"/>
 <text x="2204" y="68" text-anchor="middle" class="tag" style="font-size:13px;fill:#53677d">PHASE 2 · FINAL · DEC 2, 2026</text>
 <rect x="300" y="150" width="1740" height="1240" rx="16" fill="#f3f7fc" stroke="#6783a4" stroke-width="2" stroke-dasharray="10 7"/>
@@ -21,10 +19,6 @@
 <rect x="343" y="201" width="1131" height="30" fill="#ffffff"/>
 <text x="353" y="223" class="bt">DOCKER COMPOSE NETWORK</text>
 <text x="670" y="223" class="bs" style="font-size:14px">one docker-compose.yml · images polymarket-python:dev, polymarket-spark:dev, kafka, cassandra, mysql</text>
-<rect x="1250" y="1150" width="630" height="155" rx="16" fill="#faf8fd" stroke="#8a70b6" stroke-width="2" stroke-dasharray="10 7"/>
-<rect x="1268" y="1136" width="575" height="30" fill="#faf8fd"/>
-<text x="1278" y="1158" class="bt" style="font-size:15px;fill:#664a98">HADOOP PROFILE · FUTURE WORK</text>
-<text x="1596" y="1158" class="bs" style="font-size:14px">not in docker-compose.yml yet</text>
 <polyline points="260,375 350,375" fill="none" stroke="#1f7f86" stroke-width="2.5" marker-end="url(#m-ingest)" stroke-linejoin="round"/>
 <polyline points="560,375 620,375" fill="none" stroke="#1f7f86" stroke-width="2.5" marker-end="url(#m-ingest)" stroke-linejoin="round"/>
 <polyline points="820,375 880,375" fill="none" stroke="#1f7f86" stroke-width="2.5" marker-end="url(#m-ingest)" stroke-linejoin="round"/>
@@ -41,9 +35,6 @@
 <polyline points="1400,290 1400,262 1765,262 1765,610" fill="none" stroke="#2b3a4d" stroke-width="2.5" marker-end="url(#m-query)" stroke-linejoin="round"/>
 <polyline points="1960,720 2080,720" fill="none" stroke="#2b3a4d" stroke-width="2.5" marker-end="url(#m-query)" stroke-linejoin="round"/>
 <polyline points="260,790 325,790" fill="none" stroke="#8b9aab" stroke-width="2" marker-end="url(#m-control)" stroke-linejoin="round"/>
-<polyline points="1080,1090 1080,1245 1270,1245" fill="none" stroke="#a08cc8" stroke-width="2" stroke-dasharray="3 5" marker-end="url(#m-future)" stroke-linejoin="round"/>
-<polyline points="1560,1040 1700,1040 1700,1200" fill="none" stroke="#a08cc8" stroke-width="2" stroke-dasharray="3 5" marker-end="url(#m-future)" stroke-linejoin="round"/>
-<polyline points="1860,830 1860,1150" fill="none" stroke="#a08cc8" stroke-width="2" stroke-dasharray="3 5" marker-end="url(#m-future)" stroke-linejoin="round"/>
 <rect x="117" y="236" width="177" height="38" rx="6" fill="#ffffff" stroke="#cfd8e3" stroke-width="1.2"/>
 <text x="205" y="252" text-anchor="middle" class="flow" style="fill:#1f7f86">F1 · REST POLL</text>
 <text x="205" y="268" text-anchor="middle" class="fs">HTTPS JSON · every 30 s</text>
@@ -92,15 +83,6 @@
 <rect x="21" y="851" width="257" height="38" rx="6" fill="#ffffff" stroke="#cfd8e3" stroke-width="1.2"/>
 <text x="150" y="867" text-anchor="middle" class="flow" style="fill:#4b5b6d">F16 · CONTROL</text>
 <text x="150" y="883" text-anchor="middle" class="fs">compose up · run jobs · --threshold</text>
-<rect x="982" y="1146" width="197" height="38" rx="6" fill="#ffffff" stroke="#cfd8e3" stroke-width="1.2"/>
-<text x="1080" y="1162" text-anchor="middle" class="flow" style="fill:#a08cc8">F17 · FUTURE</text>
-<text x="1080" y="1178" text-anchor="middle" class="fs">spark-submit --master yarn</text>
-<rect x="1618" y="1091" width="163" height="38" rx="6" fill="#ffffff" stroke="#cfd8e3" stroke-width="1.2"/>
-<text x="1700" y="1107" text-anchor="middle" class="flow" style="fill:#a08cc8">F18 · FUTURE</text>
-<text x="1700" y="1123" text-anchor="middle" class="fs">same files at hdfs://</text>
-<rect x="1745" y="961" width="230" height="38" rx="6" fill="#ffffff" stroke="#cfd8e3" stroke-width="1.2"/>
-<text x="1860" y="977" text-anchor="middle" class="flow" style="fill:#a08cc8">F19 · FUTURE</text>
-<text x="1860" y="993" text-anchor="middle" class="fs">HTTP JSON · WebHDFS + RM probes</text>
 <g filter="url(#shadow)"><rect x="40" y="290" width="220" height="190" rx="14" fill="#e6f4f3" stroke="#2c8b86" stroke-width="2"/></g>
 <rect x="43" y="300" width="6" height="170" rx="3" fill="#2c8b86"/>
 <text x="60" y="322" class="nt">Polymarket APIs</text>
@@ -177,7 +159,6 @@
 <text x="365" y="730" class="tiny" xml:space="preserve">5 long-running</text>
 <text x="365" y="749" class="tiny" xml:space="preserve">jobs: spark-scorer,</text>
 <text x="365" y="768" class="tiny" xml:space="preserve">scorer (run --rm)</text>
-<text x="365" y="787" class="tiny" xml:space="preserve">hadoop: future work</text>
 <g filter="url(#shadow)"><rect x="560" y="610" width="400" height="200" rx="14" fill="#e9f6ef" stroke="#4b9d76" stroke-width="2"/></g>
 <rect x="563" y="620" width="6" height="180" rx="3" fill="#4b9d76"/>
 <text x="580" y="642" class="nt">MySQL 8.0</text>
@@ -251,15 +232,7 @@
 <text x="2100" y="796" class="tiny" xml:space="preserve">  (no KPI page yet)</text>
 <text x="2100" y="815" class="tiny" xml:space="preserve">CFTC: documented,</text>
 <text x="2100" y="834" class="tiny" xml:space="preserve">  working surveillance</text>
-<g filter="url(#shadow)"><rect x="1270" y="1200" width="290" height="90" rx="14" fill="#ffffff" stroke="#9a86c4" stroke-width="2" stroke-dasharray="8 6"/></g>
-<text x="1290" y="1232" class="nt">YARN</text>
-<text x="1290" y="1255" class="ns">resourcemanager + nodemanager</text>
-<text x="1290" y="1282" class="tiny" xml:space="preserve">would run Spark executors</text>
-<g filter="url(#shadow)"><rect x="1600" y="1200" width="270" height="90" rx="14" fill="#ffffff" stroke="#9a86c4" stroke-width="2" stroke-dasharray="8 6"/></g>
-<text x="1620" y="1232" class="nt">HDFS</text>
-<text x="1620" y="1255" class="ns">namenode + datanode</text>
-<text x="1620" y="1282" class="tiny" xml:space="preserve">hdfs:///polymarket/…</text>
-<rect x="40" y="1420" width="2320" height="310" rx="16" fill="#ffffff" stroke="#d5dde7" stroke-width="1.5"/>
+<rect x="40" y="1420" width="2320" height="250" rx="16" fill="#ffffff" stroke="#d5dde7" stroke-width="1.5"/>
 <text x="72" y="1460" class="bt">LEGEND</text>
 <text x="72" y="1502" class="lh">FLOWS</text>
 <line x1="220" y1="1497" x2="280" y2="1497" stroke="#1f7f86" stroke-width="2.5" marker-end="url(#m-ingest)"/>
@@ -270,8 +243,6 @@
 <text x="922.12" y="1502" class="lt">Query / UI / health · F12–F15</text>
 <line x1="1219.48" y1="1497" x2="1279.48" y2="1497" stroke="#8b9aab" stroke-width="2" marker-end="url(#m-control)"/>
 <text x="1294.48" y="1502" class="lt">Operator control · F16</text>
-<line x1="1536.96" y1="1497" x2="1596.96" y2="1497" stroke="#a08cc8" stroke-width="2" stroke-dasharray="3 5" marker-end="url(#m-future)"/>
-<text x="1611.96" y="1502" class="lt">Future work · F17–F19</text>
 <text x="72" y="1547" class="lh">COMPONENTS</text>
 <rect x="220" y="1532" width="22" height="20" rx="5" fill="#e6f4f3" stroke="#2c8b86" stroke-width="1.5"/>
 <text x="252" y="1547" class="lt">External input</text>
@@ -287,8 +258,6 @@
 <text x="1227.96" y="1547" class="lt">Machine learning (jobs profile)</text>
 <rect x="1526.0" y="1532" width="22" height="20" rx="5" fill="#ffffff" stroke="#6b7c90" stroke-width="1.5"/>
 <text x="1558.0" y="1547" class="lt">Stakeholders</text>
-<rect x="1707.08" y="1532" width="22" height="20" rx="5" fill="#ffffff" stroke="#9a86c4" stroke-width="1.5" stroke-dasharray="4 3"/>
-<text x="1739.08" y="1547" class="lt">Future work (not built)</text>
 <text x="72" y="1592" class="lh">DATA</text>
 <rect x="220" y="1577" width="84" height="21" rx="10.5" fill="#d8eee2"/>
 <text x="262" y="1591.5" text-anchor="middle" class="tag" style="fill:#216b4b">STRUCTURED</text>
@@ -296,12 +265,8 @@
 <text x="397" y="1591.5" text-anchor="middle" class="tag" style="fill:#216b4b">NoSQL · SEMI-STRUCTURED</text>
 <rect x="491.28000000000003" y="1577" width="176" height="21" rx="10.5" fill="#f3eafa"/>
 <text x="579" y="1591.5" text-anchor="middle" class="tag" style="fill:#68449b">UNSTRUCTURED · RULES TEXT</text>
-<text x="699.2800000000001" y="1592" class="lt">Unstructured data: markets.rules_text (free-text contract rules) in MySQL; raw JSON would also land in HDFS (future).</text>
-<rect x="72" y="1618" width="2256" height="40" rx="8" fill="#fff8e8" stroke="#e8c77d" stroke-width="1.5"/>
-<text x="92" y="1644" class="oh">OPEN</text>
-<text x="145" y="1644" class="oc">Still open (architecture draft §8): REST polling vs WebSocket · one category from Gamma&#x27;s event tags. Final k is settled: elbow rule each run, recorded in model_runs (STATUS 2026-11-19).</text>
-<text x="72" y="1685" class="lt">Not drawn: hdfs-archiver (S4) is planned in CONTRACTS §1 but has no code yet. Spark on YARN needs SPARK_MASTER=yarn and the hadoop profile.</text>
-<text x="72" y="1710" class="lt" style="font-weight:700">Every flag is a statistically unusual market-time window, worth a closer look by a human reviewer. No labelled ground truth exists.</text>
+<text x="699.2800000000001" y="1592" class="lt">Unstructured data: markets.rules_text (free-text contract rules) in MySQL.</text>
+<text x="72" y="1640" class="lt" style="font-weight:700">Every flag is a statistically unusual market-time window, worth a closer look by a human reviewer. No labelled ground truth exists.</text>
 
 <!-- S3 scheduler (added Dec 2) -->
 <polyline points="600,1200 920,1200 920,1092" fill="none" stroke="#7553b3" stroke-width="2.5" stroke-dasharray="9 6" marker-end="url(#m-batch)" stroke-linejoin="round"/>

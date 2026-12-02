@@ -37,6 +37,8 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-11-29 | Spark local mode is the ML layer; Hadoop/YARN (A2, R2, S4 and the Hadoop parts of K2/K3/A3) is a stretch goal, done only if a teammate offers an Intel/AMD VM with ≥10 GB by Nov 30 noon CT. The demo runs on Roshit's VM | Roshit (approved 2026-11-28) | Roshit's VM is aarch64 and the bde2020 Hadoop images are amd64-only (emulated), and no ≥10 GB VM was named. Supersedes 2026-11-19 "demo runs on a teammate's VM with at least 10 GB" |
 | 2026-11-29 | The model stays MLlib K-means with the elbow rule; thin windows (1–2 trades) scoring high is documented as a limitation, with no scoring change | Roshit (approved 2026-11-28) | Compared on the October data with a Gaussian mixture, Isolation Forest and PCA: K-means was the most stable across seeds and k, and is MLlib-native; GMM was unstable |
 | 2026-12-02 | Flag only windows with at least 3 trades (`--min-trades 3`); scores are unchanged. Each run replaces flags only inside its scored period, and the next run marks a killed run's `running` row `failed` | Roshit | Slava's #18 review: thin windows topped the live queue (2–3 trades, $42), the old `DELETE` would have erased every older flag on each scheduled 24 h run, and killed runs stayed `running` forever. Parity still OK (19/20 top-20 overlap on both periods) |
+| 2026-12-02 | S3 (scheduler) moves from Slava to Roshit; it adds `SCORE_THRESHOLD`, `SCORE_MIN_TRADES` and `MODEL_KEEP_RUNS` (48) and keeps only that many model/feature run directories. Kafka, Cassandra and MySQL get `restart: unless-stopped` | Roshit | Slava had 6 tasks (README Known risks: uneven load) and the demo needs scheduled runs today. The demo VM rebooted on Dec 2 and the stores (no restart policy) stayed down while the apps came back (R8) |
+| 2026-12-02 | Teammates' PRs that conflict with `main` merge through `merge/prNN-*` branches (the PR's commits unchanged + a keep-both merge of `main`), so teammates' branches aren't rewritten and GitHub marks their PR merged. Roshit's own S3 and wrap-up PRs merge once their tests pass, without waiting for a teammate review | Roshit | Deadline day; every PR conflicted with the others in STATUS.md; teammates offline overnight |
 
 ## Log
 
@@ -88,6 +90,8 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-12-01 | `Phase2AlvinA1` (#28) | Alvin | PR opened | A1: MySQL `model_runs` table and `mysql-migrate` one-shot ready for Roshit's review |
 | 2026-12-02 | `Phase2AlvinA1` (#28) | Roshit | merged | A1 on `main`; `mysql-migrate` applied `03_model_runs.sql` on the demo VM's existing volume |
 | 2026-12-02 | `Phase2RoshitR1` (#18) | Roshit | review fixes | Merged A1; `spark-scorer` depends on `mysql-migrate`; flags replaced only within the scored period; `--min-trades 3`; abandoned runs closed; `traded_at` range pushed down. Acceptance re-run on the demo VM |
+| 2026-12-02 | `Phase2RoshitS3` | Roshit | checkout | S3 (scheduled Spark scoring) taken over from Slava to balance the load: `scripts/schedule_scorer.sh` + `scheduler` service; stores get `restart: unless-stopped` |
+| 2026-12-02 | `Phase2RoshitS3` | Roshit | PR opened | S3 acceptance on the demo VM: runs every 3 min in test (succeeded, k=4, 864 windows, 16 flagged), manual run during a scheduled one exits 75, peak 866 MiB, stop 0.3 s, pruning keeps MODEL_KEEP_RUNS. Merged without a teammate review (Roshit's call, deadline day) |
 
 ## Next up
 

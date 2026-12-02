@@ -51,3 +51,14 @@ Append one entry per agent turn, newest at the bottom, then commit it together w
 - Files: docker-compose.yml, spark-jobs/common.py, spark-jobs/score_windows_spark.py, spark-jobs/score_windows_local.py, spark-jobs/README.md, Assignments/phase-02/CONTRACTS.md, STATUS.md, Assignments/phase-02/reports/roshit.md
 - Next: merge `origin/main`, push, merge #18; then S3 (scheduler, taken over from Slava to balance load)
 - Contract questions / blockers: none (CONTRACTS §5/§6 updated here by Roshit, the contract owner)
+
+### 2026-12-02 01:39 CT · S3 · done (taken over from Slava)
+- Did: `scripts/schedule_scorer.sh` (delay, then `submit.sh --hours $SCORER_HOURS --threshold $SCORE_THRESHOLD --min-trades $SCORE_MIN_TRADES` every `SCORER_INTERVAL_MINUTES`; exit-code mapping 0/2/75/other; SIGTERM-safe background child + `wait`; prunes run directories beyond `MODEL_KEEP_RUNS`); `scheduler` service (`<<: *spark`, default stack, `restart: unless-stopped`, depends on `cassandra-init`, `mysql-migrate`, `mysql`); scheduler variables in `x-spark.environment` and `.env.example`; `restart: unless-stopped` on kafka, cassandra and mysql; "Scheduled runs" in `spark-jobs/README.md`; CONTRACTS §2 rows.
+- Verified: `docker compose config --services` → 11 default services (+ `spark-scorer`, `scorer` in `jobs`); `docker compose config scheduler` lists `MYSQL_HOST`, `CASSANDRA_HOST`, `KAFKA_BOOTSTRAP_SERVERS`, the `SCORE_*`/`SCORER_*` variables, `mem_limit` 1.465 GiB, `restart: unless-stopped`
+- Verified: `SCORER_INTERVAL_MINUTES=3 SCHEDULER_INITIAL_DELAY_SECONDS=10 docker compose up -d --no-deps scheduler` → `run … succeeded: engine=spark-local k=4 windows=864 flagged=16` then `scheduler: run finished status=succeeded exit=0 duration=121s next_in=59s`, and 3 min later `duration=59s`; `model_runs`: rows at 07:31:38 and 07:34:37, both `succeeded`
+- Verified: during a scheduled run, `docker compose run --rm --no-deps spark-scorer --dry-run` → `skipped: another scoring run is in progress`, exit=75; `docker stats` peak 865.7 MiB / 1.465 GiB
+- Verified: `MODEL_KEEP_RUNS=1` → `scheduler: pruned /app/data/models/6b715c70…/` (and features), 1 directory left in each; `time docker compose stop scheduler` → real 0m0.335s (mid-run and idle)
+- Note: a `docker compose run` of `spark-scorer` *without* `--no-deps` from another checkout recreates the stores (its `depends_on`), which cut one test run off Cassandra (exit 1, logged `failed`; the loop continued, as it should). Always pass `--no-deps` when the stack is already up.
+- Files: scripts/schedule_scorer.sh, docker-compose.yml, .env.example, spark-jobs/README.md, Assignments/phase-02/CONTRACTS.md, STATUS.md, Assignments/phase-02/reports/roshit.md
+- Next: merge; recreate the stack from `main` so the stores get the restart policy and the scheduler runs every 15 min
+- Contract questions / blockers: none

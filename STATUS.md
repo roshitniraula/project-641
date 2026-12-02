@@ -36,6 +36,7 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-11-19 | Reviews: Roshit reviews and merges teammates' PRs; any one teammate approves Roshit's own PRs before he merges them | Roshit (approved 2026-11-19) | No one approves their own work |
 | 2026-11-29 | Spark local mode is the ML layer; Hadoop/YARN (A2, R2, S4 and the Hadoop parts of K2/K3/A3) is a stretch goal, done only if a teammate offers an Intel/AMD VM with ≥10 GB by Nov 30 noon CT. The demo runs on Roshit's VM | Roshit (approved 2026-11-28) | Roshit's VM is aarch64 and the bde2020 Hadoop images are amd64-only (emulated), and no ≥10 GB VM was named. Supersedes 2026-11-19 "demo runs on a teammate's VM with at least 10 GB" |
 | 2026-11-29 | The model stays MLlib K-means with the elbow rule; thin windows (1–2 trades) scoring high is documented as a limitation, with no scoring change | Roshit (approved 2026-11-28) | Compared on the October data with a Gaussian mixture, Isolation Forest and PCA: K-means was the most stable across seeds and k, and is MLlib-native; GMM was unstable |
+| 2026-12-02 | Flag only windows with at least 3 trades (`--min-trades 3`); scores are unchanged. Each run replaces flags only inside its scored period, and the next run marks a killed run's `running` row `failed` | Roshit | Slava's #18 review: thin windows topped the live queue (2–3 trades, $42), the old `DELETE` would have erased every older flag on each scheduled 24 h run, and killed runs stayed `running` forever. Parity still OK (19/20 top-20 overlap on both periods) |
 
 ## Log
 
@@ -68,6 +69,8 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-11-28 | `Phase2RoshitR1` | Roshit | PR opened | R1 acceptance passed in local mode: elbow k=5, 768 windows, 28 flagged (Oct 21–22); parity OK on two periods; lock exit 75; empty period exit 2 |
 | 2026-11-30 | `Phase2AlvinA1` | Alvin | checkout | A1: MySQL `model_runs` (`sql/03_model_runs.sql`, CONTRACTS §5 verbatim) and the `mysql-migrate` one-shot that applies `sql/03+` to existing volumes on every `up`. Unblocks R1 (#18), K1, K2, then S3 |
 | 2026-12-01 | `Phase2AlvinA1` (#28) | Alvin | PR opened | A1: MySQL `model_runs` table and `mysql-migrate` one-shot ready for Roshit's review |
+| 2026-12-02 | `Phase2AlvinA1` (#28) | Roshit | merged | A1 on `main`; `mysql-migrate` applied `03_model_runs.sql` on the demo VM's existing volume |
+| 2026-12-02 | `Phase2RoshitR1` (#18) | Roshit | review fixes | Merged A1; `spark-scorer` depends on `mysql-migrate`; flags replaced only within the scored period; `--min-trades 3`; abandoned runs closed; `traded_at` range pushed down. Acceptance re-run on the demo VM |
 
 ## Next up
 

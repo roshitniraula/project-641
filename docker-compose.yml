@@ -276,6 +276,8 @@ services:
     depends_on:
       cassandra-init:
         condition: service_completed_successfully
+      mysql-migrate:   # model_runs must exist before a run inserts its row (A1)
+        condition: service_completed_successfully
       mysql:
         condition: service_healthy
 

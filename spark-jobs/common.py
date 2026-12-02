@@ -17,6 +17,9 @@ FEATURES = ["z_log_volume", "z_log_trade_count", "z_unique_wallets",
 # leaves category OPEN). For display, take the first tag that is a broad topic.
 BROAD_TAGS = ["Politics", "Crypto", "Sports", "Economy", "Culture", "Tech", "Science", "Business"]
 MIN_ACTIVE_WINDOWS = 8  # a market needs this many windows with trades to have a baseline
+# A window needs this many trades to be flagged. Scoring is unchanged: a 1-2 trade window in a
+# quiet market can still score high, but it is not put in front of an analyst.
+MIN_FLAG_TRADES = 3
 
 
 def mysql_engine():
@@ -37,10 +40,12 @@ def parse_end_date(value):
         return None
 
 
-def write_mysql(engine, markets, odds, flagged, scored_ids, run_id=None):
-    """Replace the scored markets' flagged windows; with `markets`, upsert those rows first.
+def write_mysql(engine, markets, odds, flagged, scored_ids, start, end, run_id=None):
+    """Replace the scored markets' flagged windows in [start, end); with `markets`, upsert those rows first.
 
-    `flagged` is a pandas DataFrame whose window_start/window_end are tz-aware UTC.
+    `flagged` is a pandas DataFrame whose window_start/window_end are tz-aware UTC; `start` and
+    `end` are naive UTC datetimes. Flags outside [start, end) are kept, so a scheduled 24 h run
+    doesn't erase older flags (and the dashboard's history) every 15 minutes.
     With `run_id`, each row's features JSON also records the scoring run.
     """
     market_rows = [{
@@ -86,8 +91,10 @@ def write_mysql(engine, markets, odds, flagged, scored_ids, run_id=None):
                     question = new.question, category = new.category, tags = new.tags,
                     resolution_date = new.resolution_date, current_odds = new.current_odds,
                     rules_text = new.rules_text"""), market_rows)
-        conn.execute(text("DELETE FROM flagged_windows WHERE market_id IN :ids")
-                     .bindparams(bindparam("ids", expanding=True)), {"ids": sorted(scored_ids)})
+        conn.execute(text("DELETE FROM flagged_windows WHERE market_id IN :ids "
+                          "AND window_start >= :start AND window_start < :end")
+                     .bindparams(bindparam("ids", expanding=True)),
+                     {"ids": sorted(scored_ids), "start": start, "end": end})
         if window_rows:
             conn.execute(text("""
                 INSERT INTO flagged_windows

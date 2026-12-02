@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 from sqlalchemy import text
 
-from common import FEATURES, MIN_ACTIVE_WINDOWS, mysql_engine, write_mysql
+from common import FEATURES, MIN_ACTIVE_WINDOWS, MIN_FLAG_TRADES, mysql_engine, write_mysql
 
 
 
@@ -200,6 +200,9 @@ def main(argv=None):
     parser.add_argument("--window-minutes", type=int, default=15)
     parser.add_argument("--k", type=int, default=4, help="K-means clusters (final k is still OPEN)")
     parser.add_argument("--threshold", type=float, default=2.0, help="flag windows scoring at least this")
+    parser.add_argument("--min-trades", type=int, default=MIN_FLAG_TRADES,
+                        help=f"flag only windows with at least this many trades (default {MIN_FLAG_TRADES}); "
+                             "scoring is unchanged")
     parser.add_argument("--min-cluster-share", type=float, default=0.05)
     parser.add_argument("--seed", type=int, default=641)
     parser.add_argument("--end", help="end of the scored period, UTC, YYYY-MM-DDTHH:MM "
@@ -245,12 +248,13 @@ def main(argv=None):
     w["z_price_volatility"] = zscore_within_market(w, "price_volatility")
     w["z_abs_price_change"] = zscore_within_market(w, "abs_price_change")
     shares = score(w, args.k, args.seed, args.min_cluster_share)
-    flagged = w[w["anomaly_score"] >= args.threshold].sort_values("anomaly_score", ascending=False)
+    flagged = w[(w["anomaly_score"] >= args.threshold) & (w["trade_count"] >= args.min_trades)].sort_values(
+        "anomaly_score", ascending=False)
 
     print(f"scored {len(w)} windows ({args.window_minutes} min) across {len(keep)} markets, "
           f"{start:%Y-%m-%d %H:%M} to {end:%Y-%m-%d %H:%M} UTC; k={args.k}, "
           f"cluster shares {np.round(shares, 3).tolist()}")
-    print(f"flagged {len(flagged)} windows with score >= {args.threshold}:")
+    print(f"flagged {len(flagged)} windows with score >= {args.threshold} and >= {args.min_trades} trades:")
     for r in flagged.head(15).itertuples():
         print(f"  {r.anomaly_score:5.2f}  {r.window_start:%m-%d %H:%M}Z  trades={int(r.trade_count):4d}  "
               f"vol=${r.volume:>10,.0f}  zvol={r.z_log_volume:5.2f}  {markets[r.market_id]['question'][:55]}")
@@ -259,11 +263,12 @@ def main(argv=None):
         dump_json(args.dump_json, w, flagged)
     if args.dry_run:
         return 0
+    period = (start.tz_convert(None).to_pydatetime(), end.tz_convert(None).to_pydatetime())
     if args.source == "files":
         odds = latest_odds([s for d in record_dirs for s in load_records(d, "snapshots", markets)])
-        write_mysql(engine, {m: markets[m] for m in keep}, odds, flagged, keep)
+        write_mysql(engine, {m: markets[m] for m in keep}, odds, flagged, keep, *period)
     else:
-        write_mysql(engine, None, {}, flagged, keep)
+        write_mysql(engine, None, {}, flagged, keep, *period)
     print(f"wrote {len(flagged)} flagged windows for {len(keep)} markets to MySQL")
     return 0
 

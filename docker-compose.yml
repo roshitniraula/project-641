@@ -25,6 +25,43 @@ x-python: &python
     MYSQL_PASSWORD: ${MYSQL_PASSWORD:-apppass}
     MYSQL_DATABASE: ${MYSQL_DATABASE:-polymarket}
     DATA_DIR: data
+    KAFKA_CONSUMER_GROUP: ${KAFKA_CONSUMER_GROUP:-polymarket-sink}
+    STORE_RETRY_MAX_SECONDS: ${STORE_RETRY_MAX_SECONDS:-60}
+    PULLER_MARKETS: ${PULLER_MARKETS:-10}
+
+# Spark services (spark-scorer, and the scheduler in S3) share this. YAML merges are shallow, so
+# the environment repeats every x-python variable; services using it add no environment: of
+# their own (CONTRACTS §1 "Environment").
+x-spark: &spark
+  build:
+    context: docker/spark
+  image: polymarket-spark:dev
+  user: "${UID:-1000}:${GID:-1000}"
+  working_dir: /app
+  volumes:
+    - ./:/app
+  mem_limit: 1500m   # the Spark driver (and, in local mode, its executor threads)
+  environment:
+    KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    KAFKA_TOPIC_TRADES: ${KAFKA_TOPIC_TRADES:-polymarket-trades}
+    KAFKA_TOPIC_SNAPSHOTS: ${KAFKA_TOPIC_SNAPSHOTS:-polymarket-snapshots}
+    KAFKA_TOPIC_MARKETS: ${KAFKA_TOPIC_MARKETS:-polymarket-markets}
+    CASSANDRA_HOST: cassandra
+    CASSANDRA_PORT: 9042
+    CASSANDRA_KEYSPACE: ${CASSANDRA_KEYSPACE:-polymarket}
+    MYSQL_HOST: mysql
+    MYSQL_PORT: 3306
+    MYSQL_USER: ${MYSQL_USER:-app}
+    MYSQL_PASSWORD: ${MYSQL_PASSWORD:-apppass}
+    MYSQL_DATABASE: ${MYSQL_DATABASE:-polymarket}
+    DATA_DIR: data
+    HOME: /tmp
+    SPARK_MASTER: ${SPARK_MASTER:-local[2]}
+    SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-1g}
+    MODEL_DIR: ${MODEL_DIR:-file:///app/data/models}
+    FEATURES_DIR: ${FEATURES_DIR:-file:///app/data/features}
+    HADOOP_CONF_DIR: /app/docker/hadoop/conf
+    HADOOP_USER_NAME: ${HADOOP_USER_NAME:-root}
 
 services:
   # --- Kafka (single-node KRaft; no Zookeeper process required) ---
@@ -143,9 +180,7 @@ services:
       - -c
       - |
         [ -f data/metadata/markets.json ] || python scripts/pull_polymarket.py discover --limit $${PULLER_MARKETS} --outdir data || exit 1
-        exec python scripts/pull_polymarket.py collect --interval 30 --outdir data
-    environment:
-      PULLER_MARKETS: ${PULLER_MARKETS:-10}
+        exec python scripts/pull_polymarket.py collect --interval 30 --outdir data --target-active $${PULLER_MARKETS}
     restart: unless-stopped
 
   # Publishes completed puller files to Kafka.
@@ -231,6 +266,21 @@ services:
           echo "applied $$f"
         done
     restart: "no"
+
+  # Spark MLlib scorer, run on demand: docker compose run --rm spark-scorer [args]
+  # Local mode by default; SPARK_MASTER=yarn with the hadoop profile (R2).
+  spark-scorer:
+    <<: *spark
+    container_name: polymarket-spark-scorer
+    profiles: ["jobs"]
+    entrypoint: ["spark-jobs/submit.sh"]
+    depends_on:
+      cassandra-init:
+        condition: service_completed_successfully
+      mysql-migrate:   # model_runs must exist before a run inserts its row (A1)
+        condition: service_completed_successfully
+      mysql:
+        condition: service_healthy
 
 volumes:
   kafka_data:

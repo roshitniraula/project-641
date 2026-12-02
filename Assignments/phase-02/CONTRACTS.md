@@ -63,6 +63,9 @@ Add each variable to `.env.example` in the task that introduces it, with a one-l
 | `SCORER_INTERVAL_MINUTES` | `15` | `15` | S3 | `scheduler` |
 | `SCHEDULER_INITIAL_DELAY_SECONDS` | `120` | `180` | S3 | `scheduler` |
 | `SCORER_HOURS` | `24` | `24` | S3 | `scheduler` (passed as `--hours`) |
+| `SCORE_THRESHOLD` | `2.0` | `2.0` | S3 (2026-12-02) | `scheduler` (passed as `--threshold`) |
+| `SCORE_MIN_TRADES` | `3` | `3` | S3 (2026-12-02) | `scheduler` (passed as `--min-trades`) |
+| `MODEL_KEEP_RUNS` | `48` | `48` | S3 (2026-12-02) | `scheduler` (run directories kept under a `file://` `MODEL_DIR`/`FEATURES_DIR`) |
 | `MODEL_RUNS_TABLE` | `model_runs` | same | K1 | dashboard `config.py` |
 | `STORE_RETRY_MAX_SECONDS` | `60` | `60` | S1 | `streaming/consumer.py` |
 | `KAFKA_CONSUMER_GROUP` | `polymarket-sink` (already read by the consumer) | same | S1 (documented) | consumer, K2 |
@@ -140,8 +143,8 @@ CREATE TABLE IF NOT EXISTS model_runs (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 ```
 
-- **Lifecycle:** the Spark job inserts a `running` row first. It updates the same row to `succeeded` or `failed` at the end, setting `finished_at`, the counts and the paths, plus `error` on failure. The pandas scorer doesn't write `model_runs`; the `pandas` engine value is reserved.
-- **`flagged_windows`:** no schema change. Each run still replaces the flagged windows of the markets it scored. The `features` JSON keeps today's keys (the 6 model features, `unique_wallets`, `price_volatility`, `abs_price_change`, `cluster`) and gains **`run_id`** when written by the Spark job.
+- **Lifecycle:** the Spark job inserts a `running` row first. It updates the same row to `succeeded` or `failed` at the end, setting `finished_at`, the counts and the paths, plus `error` on failure. The pandas scorer doesn't write `model_runs`; the `pandas` engine value is reserved. **Abandoned runs (2026-12-02):** a run killed mid-way (OOM, `docker kill`) leaves its row `running`. Every run goes through `submit.sh`'s lock, so the next run, before inserting its own row, sets any `running` row to `failed` with `error = 'abandoned: the process ended before the run finished'`.
+- **`flagged_windows`:** no schema change. Each run replaces the flagged windows of the markets it scored **within its scored period `[start, end)`** (changed 2026-12-02: it used to delete every flag of those markets, so a scheduled 24 h run would have erased all older flags every 15 minutes). A window is flagged when `anomaly_score >= --threshold` **and** `trade_count >= --min-trades` (default 3; scoring is unchanged). The `features` JSON keeps today's keys (the 6 model features, `unique_wallets`, `price_volatility`, `abs_price_change`, `cluster`) and gains **`run_id`** when written by the Spark job.
 - **Migrations:** `sql/*.sql` runs only when the MySQL volume is first created. `mysql-migrate` (A1) applies every `sql/03_*.sql` and later file on every `up`, so existing volumes get new tables. Every migration file must therefore be idempotent (`CREATE TABLE IF NOT EXISTS`, no bare `ALTER`).
 
 ## 6. The Spark job
@@ -170,7 +173,7 @@ CREATE TABLE IF NOT EXISTS model_runs (
 **CLI** (`spark-jobs/score_windows_spark.py`). Defaults match `score_windows_local.py`:
 
 ```
---hours 24  --window-minutes 15  --threshold 2.0  --min-cluster-share 0.05  --seed 641
+--hours 24  --window-minutes 15  --threshold 2.0  --min-trades 3  --min-cluster-share 0.05  --seed 641
 --k N            fixed k (k_source = fixed); omit to choose k by the elbow (k_source = elbow)
 --k-min 2  --k-max 8   elbow search range
 --end YYYY-MM-DDTHH:MM  end of the scored period in UTC (default: now, floored to the window)

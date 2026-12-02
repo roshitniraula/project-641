@@ -95,3 +95,45 @@ def test_window_key_survives_rerun(settings):
     _exec(e, "DELETE FROM flagged_windows", "INSERT INTO flagged_windows VALUES (7, 'm1', '2026-10-01 10:00:00', 3.4)")
     k2 = db.fetch_flagged(e, db.discover_schema(e, settings)).iloc[0]["window_key"]
     assert k1 == k2 == "m1|2026-10-01T10:00:00Z"
+
+
+# --- model_runs (Phase 2 K1) -------------------------------------------------------
+def test_fetch_model_runs_missing_table_is_empty(settings):
+    df = db.fetch_model_runs(db.make_engine(settings), settings)
+    assert df.empty and list(df.columns) == db.MODEL_RUN_COLUMNS
+
+
+def test_fetch_model_runs_parses_json_newest_first(settings):
+    e = db.make_engine(settings)
+    _exec(e,
+          "CREATE TABLE model_runs (run_id TEXT PRIMARY KEY, started_at DATETIME, finished_at DATETIME,"
+          " status TEXT, engine TEXT, spark_app_id TEXT, window_minutes INT, hours_scored REAL,"
+          " period_start DATETIME, period_end DATETIME, k INT, k_source TEXT, elbow TEXT, cluster_shares TEXT,"
+          " threshold REAL, markets_scored INT, windows_scored INT, windows_flagged INT, model_path TEXT,"
+          " features_path TEXT, error TEXT)",
+          "INSERT INTO model_runs (run_id, started_at, status, engine, window_minutes, hours_scored, k, elbow,"
+          " cluster_shares, threshold) VALUES"
+          " ('old', '2026-11-30 10:00:00', 'succeeded', 'spark-local', 15, 24, 3,"
+          "  '[{\"k\": 2, \"cost\": 10.5}, {\"k\": 3, \"cost\": 6.0}]', '[0.7, 0.3]', 3.0),"
+          " ('new', '2026-12-01 10:00:00', 'failed', 'spark-yarn', 15, 24, NULL, NULL, NULL, 3.0)")
+    df = db.fetch_model_runs(e, settings)
+    assert list(df["run_id"]) == ["new", "old"]
+    old = df.iloc[1]
+    assert old["elbow"] == [{"k": 2, "cost": 10.5}, {"k": 3, "cost": 6.0}]
+    assert old["cluster_shares"] == [0.7, 0.3]
+    assert df.iloc[0]["elbow"] is None
+    assert str(df["started_at"].dt.tz) == "UTC"
+    stats = {s["table"]: s for s in db.table_stats(e, None, settings)}
+    assert str(stats["model_runs"]["latest"]).startswith("2026-12-01 10:00")
+
+
+def test_run_id_survives_expand_features(settings):
+    e = db.make_engine(settings)
+    with_run = json.dumps({"trade_count": 5, "run_id": "abc-123"})
+    _exec(e, "CREATE TABLE flagged_windows (market_id TEXT, window_start DATETIME, anomaly_score REAL, features TEXT)",
+          f"INSERT INTO flagged_windows VALUES ('m1','2026-10-01 10:00:00',3.0,'{with_run}'),"
+          " ('m2','2026-10-01 10:00:00',2.0,'{\"trade_count\": 7}')")
+    df = db.fetch_flagged(e, db.discover_schema(e, settings))
+    assert df.set_index("market_id").loc["m1", "run_id"] == "abc-123"
+    assert df.set_index("market_id").loc["m2", "run_id"] is None
+    assert df.set_index("market_id").loc["m1", "trade_count"] == 5

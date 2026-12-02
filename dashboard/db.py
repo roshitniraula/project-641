@@ -234,6 +234,13 @@ def _expand_features(df: pd.DataFrame) -> pd.DataFrame:
         return {}
 
     blob = pd.DataFrame(df["features"].map(parse).tolist(), index=df.index)
+    if "run_id" not in df.columns:
+        # The Spark job tags each window with the scoring run that produced it (CONTRACTS §5).
+        if "run_id" in blob.columns:
+            df["run_id"] = pd.Series([str(v) if v is not None and pd.notna(v) else None for v in blob["run_id"]],
+                                     index=df.index, dtype=object)
+        else:
+            df["run_id"] = None
     if blob.empty:
         return df.drop(columns=["features"])
     rename = _match(list(blob.columns), FEATURE_ALIASES)
@@ -329,8 +336,60 @@ def table_stats(engine: Engine, schema: Schema | None, settings: Settings) -> li
             if schema and name == schema.flagged.table:
                 col = schema.flagged.columns.get("flagged_at") or schema.flagged.columns["window_start"]
                 latest = conn.execute(sa.text(f"SELECT MAX({_q(engine, col)}) FROM {_q(engine, name)}")).scalar()
+            elif name.lower() == settings.model_runs_table.lower():
+                latest = conn.execute(sa.text(f"SELECT MAX(started_at) FROM {_q(engine, name)}")).scalar()
         stats.append({"table": name, "rows": int(n or 0), "latest": latest})
     return stats
+
+
+# ---------------------------------------------------------------------------
+# Scoring runs (model_runs, CONTRACTS §5: written by spark-jobs/, read here)
+# ---------------------------------------------------------------------------
+MODEL_RUN_COLUMNS: list[str] = [
+    "run_id", "started_at", "finished_at", "status", "engine", "spark_app_id",
+    "window_minutes", "hours_scored", "period_start", "period_end", "k", "k_source",
+    "elbow", "cluster_shares", "threshold", "markets_scored", "windows_scored",
+    "windows_flagged", "model_path", "features_path", "error",
+]
+
+
+def _parse_json(v):
+    """MySQL JSON comes back as str; SQLite as str; a driver may already give a list."""
+    if isinstance(v, (list, dict)):
+        return v
+    if isinstance(v, (str, bytes)) and v:
+        try:
+            return json.loads(v)
+        except (ValueError, TypeError):
+            return None
+    return None
+
+
+def fetch_model_runs(engine: Engine, settings: Settings, limit: int = 50) -> pd.DataFrame:
+    """Newest scoring runs first, with `elbow` and `cluster_shares` parsed from JSON.
+
+    Returns an empty frame with the CONTRACTS §5 columns when the table doesn't exist
+    yet (before mysql-migrate has run), so pages can show an empty state."""
+    tables = {t.lower(): t for t in sa.inspect(engine).get_table_names()}
+    name = tables.get(settings.model_runs_table.lower())
+    if not name:
+        return pd.DataFrame(columns=MODEL_RUN_COLUMNS)
+    real = {c["name"].lower(): c["name"] for c in sa.inspect(engine).get_columns(name)}
+    cols = ", ".join(f"{_q(engine, real[c])} AS {_q(engine, c)}" for c in MODEL_RUN_COLUMNS if c in real)
+    sql = (f"SELECT {cols} FROM {_q(engine, name)} "
+           f"ORDER BY {_q(engine, real.get('started_at', 'started_at'))} DESC LIMIT :limit")
+    with engine.connect() as conn:
+        df = pd.read_sql(sa.text(sql), conn, params={"limit": int(limit)})
+    for c in MODEL_RUN_COLUMNS:
+        if c not in df.columns:
+            df[c] = None
+    df = df[MODEL_RUN_COLUMNS]
+    for c in ("started_at", "finished_at", "period_start", "period_end"):
+        df[c] = pd.to_datetime(df[c], utc=True, errors="coerce")
+    for c in ("elbow", "cluster_shares"):
+        df[c] = df[c].map(_parse_json).astype(object)
+    df["run_id"] = df["run_id"].astype(str)
+    return df.reset_index(drop=True)
 
 
 # ---------------------------------------------------------------------------

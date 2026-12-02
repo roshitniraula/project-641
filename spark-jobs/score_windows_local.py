@@ -19,21 +19,15 @@ import argparse
 import json
 import os
 import sys
-from datetime import UTC, datetime
+from datetime import timezone
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import bindparam, create_engine, text
+from sqlalchemy import text
 
-# Activity and price features are z-scored within each market, so every market
-# is compared with its own baseline; largest_trade_share is already 0-1.
-FEATURES = ["z_log_volume", "z_log_trade_count", "z_unique_wallets",
-            "z_price_volatility", "z_abs_price_change", "largest_trade_share"]
-# Gamma has no single category field, only event tags (architecture draft §8
-# leaves category OPEN). For display, take the first tag that is a broad topic.
-BROAD_TAGS = ["Politics", "Crypto", "Sports", "Economy", "Culture", "Tech", "Science", "Business"]
-MIN_ACTIVE_WINDOWS = 8  # a market needs this many windows with trades to have a baseline
+from common import FEATURES, MIN_ACTIVE_WINDOWS, MIN_FLAG_TRADES, mysql_engine, write_mysql
+
 
 
 def load_records(ready_dir, prefix, markets):
@@ -48,11 +42,6 @@ def load_records(ready_dir, prefix, markets):
     return list(records.values())
 
 
-def mysql_engine():
-    return create_engine("mysql+pymysql://{}:{}@{}:{}/{}".format(
-        os.getenv("MYSQL_USER", "app"), os.getenv("MYSQL_PASSWORD", "apppass"),
-        os.getenv("MYSQL_HOST", "127.0.0.1"), os.getenv("MYSQL_PORT", "3306"),
-        os.getenv("MYSQL_DATABASE", "polymarket")))
 
 
 def load_markets_mysql(engine):
@@ -80,7 +69,7 @@ def load_trades_cassandra(markets, start):
                     trades.append({
                         "market_id": r.market_id, "record_id": r.record_id, "outcome": r.outcome,
                         "price": r.price, "size": r.size, "proxy_wallet": r.proxy_wallet,
-                        "source_timestamp_s": int(r.traded_at.replace(tzinfo=UTC).timestamp()),
+                        "source_timestamp_s": int(r.traded_at.replace(tzinfo=timezone.utc).timestamp()),
                     })
         return trades
     finally:
@@ -170,8 +159,6 @@ def score(w, k, seed, min_cluster_share):
     return shares
 
 
-def category(tags):
-    return next((t for t in tags if t in BROAD_TAGS), tags[0] if tags else None)
 
 
 def latest_odds(snapshots):
@@ -183,62 +170,24 @@ def latest_odds(snapshots):
     return {m: mid for m, (_, mid) in latest.items()}
 
 
-def parse_end_date(value):
-    try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(UTC).replace(tzinfo=None)
-    except (AttributeError, ValueError):
-        return None
 
 
-def write_mysql(engine, markets, odds, flagged, scored_ids):
-    """Replace the scored markets' flagged windows; with `markets`, upsert those rows first."""
-    market_rows = [{
-        "market_id": m["market_id"],
-        "condition_id": m["condition_id"],
-        "asset_id": m["asset_id"],
-        "question": m.get("question"),
-        "category": category(m.get("tags") or []),
-        "tags": json.dumps(m.get("tags") or [], ensure_ascii=False),
-        "resolution_date": parse_end_date(m.get("end_date")),
-        "current_odds": odds.get(m["market_id"]),
-        "rules_text": m.get("description"),
-    } for m in (markets or {}).values()]
-    window_rows = [{
-        "market_id": r.market_id,
-        "window_start": r.window_start.tz_convert(None).to_pydatetime(),
-        "window_end": r.window_end.tz_convert(None).to_pydatetime(),
-        "anomaly_score": round(float(r.anomaly_score), 3),
-        "trade_count": int(r.trade_count),
-        "volume": round(float(r.volume), 2),
-        "z_score_volume": round(float(r.z_log_volume), 3),
-        "features": json.dumps({
-            **{f: round(float(getattr(r, f)), 4) for f in FEATURES},
-            "unique_wallets": int(r.unique_wallets),
-            "price_volatility": round(float(r.price_volatility), 4),
-            "abs_price_change": round(float(r.abs_price_change), 4),
-            "cluster": int(r.cluster),
-        }),
-    } for r in flagged.itertuples()]
-    with engine.begin() as conn:
-        if market_rows:
-            conn.execute(text("""
-                INSERT INTO markets (market_id, condition_id, asset_id, question, category, tags,
-                    resolution_date, current_odds, rules_text)
-                VALUES (:market_id, :condition_id, :asset_id, :question, :category, :tags,
-                    :resolution_date, :current_odds, :rules_text) AS new
-                ON DUPLICATE KEY UPDATE condition_id = new.condition_id, asset_id = new.asset_id,
-                    question = new.question, category = new.category, tags = new.tags,
-                    resolution_date = new.resolution_date, current_odds = new.current_odds,
-                    rules_text = new.rules_text"""), market_rows)
-        conn.execute(text("DELETE FROM flagged_windows WHERE market_id IN :ids")
-                     .bindparams(bindparam("ids", expanding=True)), {"ids": sorted(scored_ids)})
-        if window_rows:
-            conn.execute(text("""
-                INSERT INTO flagged_windows
-                    (market_id, window_start, window_end, anomaly_score, trade_count, volume, z_score_volume,
-                     features)
-                VALUES (:market_id, :window_start, :window_end, :anomaly_score, :trade_count, :volume,
-                        :z_score_volume, :features)"""), window_rows)
+
+
+def dump_json(path, w, flagged):
+    """Parity file shared with the Spark scorer: features before global standardisation, unrounded."""
+    def ts(t):
+        return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+    doc = {
+        "windows_scored": int(len(w)),
+        "flagged": [{"market_id": r.market_id, "window_start": ts(r.window_start),
+                     "anomaly_score": float(r.anomaly_score)} for r in flagged.itertuples()],
+        "features": [dict({"market_id": r["market_id"], "window_start": ts(r["window_start"])},
+                          **{f: float(r[f]) for f in FEATURES})
+                     for r in w[["market_id", "window_start"] + FEATURES].to_dict("records")],
+    }
+    Path(path).write_text(json.dumps(doc), encoding="utf-8")
+    print(f"wrote parity file {path}")
 
 
 def main(argv=None):
@@ -251,12 +200,19 @@ def main(argv=None):
     parser.add_argument("--window-minutes", type=int, default=15)
     parser.add_argument("--k", type=int, default=4, help="K-means clusters (final k is still OPEN)")
     parser.add_argument("--threshold", type=float, default=2.0, help="flag windows scoring at least this")
+    parser.add_argument("--min-trades", type=int, default=MIN_FLAG_TRADES,
+                        help=f"flag only windows with at least this many trades (default {MIN_FLAG_TRADES}); "
+                             "scoring is unchanged")
     parser.add_argument("--min-cluster-share", type=float, default=0.05)
     parser.add_argument("--seed", type=int, default=641)
+    parser.add_argument("--end", help="end of the scored period, UTC, YYYY-MM-DDTHH:MM "
+                                      "(default: now, floored to the window)")
+    parser.add_argument("--dump-json", type=Path, help="write the parity file (CONTRACTS §6) to this path")
     parser.add_argument("--dry-run", action="store_true", help="print results without writing to MySQL")
     args = parser.parse_args(argv)
 
-    end = pd.Timestamp.now(tz="UTC").floor(f"{args.window_minutes}min")  # complete windows only
+    end = (pd.Timestamp(args.end, tz="UTC") if args.end else pd.Timestamp.now(tz="UTC")).floor(
+        f"{args.window_minutes}min")  # complete windows only
     start = end - pd.Timedelta(hours=args.hours)
     engine = mysql_engine()
     if args.source == "files":
@@ -292,23 +248,27 @@ def main(argv=None):
     w["z_price_volatility"] = zscore_within_market(w, "price_volatility")
     w["z_abs_price_change"] = zscore_within_market(w, "abs_price_change")
     shares = score(w, args.k, args.seed, args.min_cluster_share)
-    flagged = w[w["anomaly_score"] >= args.threshold].sort_values("anomaly_score", ascending=False)
+    flagged = w[(w["anomaly_score"] >= args.threshold) & (w["trade_count"] >= args.min_trades)].sort_values(
+        "anomaly_score", ascending=False)
 
     print(f"scored {len(w)} windows ({args.window_minutes} min) across {len(keep)} markets, "
           f"{start:%Y-%m-%d %H:%M} to {end:%Y-%m-%d %H:%M} UTC; k={args.k}, "
           f"cluster shares {np.round(shares, 3).tolist()}")
-    print(f"flagged {len(flagged)} windows with score >= {args.threshold}:")
+    print(f"flagged {len(flagged)} windows with score >= {args.threshold} and >= {args.min_trades} trades:")
     for r in flagged.head(15).itertuples():
         print(f"  {r.anomaly_score:5.2f}  {r.window_start:%m-%d %H:%M}Z  trades={int(r.trade_count):4d}  "
               f"vol=${r.volume:>10,.0f}  zvol={r.z_log_volume:5.2f}  {markets[r.market_id]['question'][:55]}")
 
+    if args.dump_json:
+        dump_json(args.dump_json, w, flagged)
     if args.dry_run:
         return 0
+    period = (start.tz_convert(None).to_pydatetime(), end.tz_convert(None).to_pydatetime())
     if args.source == "files":
         odds = latest_odds([s for d in record_dirs for s in load_records(d, "snapshots", markets)])
-        write_mysql(engine, {m: markets[m] for m in keep}, odds, flagged, keep)
+        write_mysql(engine, {m: markets[m] for m in keep}, odds, flagged, keep, *period)
     else:
-        write_mysql(engine, None, {}, flagged, keep)
+        write_mysql(engine, None, {}, flagged, keep, *period)
     print(f"wrote {len(flagged)} flagged windows for {len(keep)} markets to MySQL")
     return 0
 

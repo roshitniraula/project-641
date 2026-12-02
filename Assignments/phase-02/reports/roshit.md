@@ -92,6 +92,30 @@ Append one entry per agent turn, newest at the bottom, then commit it together w
 - Files: Assignments/business-requirements.md, Assignments/phase-02/deliverables/business-requirements-final.{py,docx,pdf}, Assignments/phase-02/reports/roshit.md
 - Next: push `Phase2RoshitR3` and update its PR. The BRD names `SCORE_THRESHOLD` and `SCORE_MIN_TRADES`, which the scheduler change adds today, so merge after that change.
 - Human check: open the .docx in Word and confirm it is one page. The PDF comes from LibreOffice, which has no Consolas, so its code text is set in DejaVu Serif.
+### 2026-12-02 01:36 CT · S5 review fixes · done
+- Did: with the deadline today, Roshit applied Kevin's review corrections to Slava's debrief (`Assignments/phase-02/deliverables/debrief.md`) and regenerated `debrief.docx`:
+  - Scope: keep the Oct 22 plan (Spark local mode, Hadoop optional) instead of putting YARN back into the demo on Nov 19 and dropping it again on Nov 29. The old text contradicted the team's own Decisions.
+  - Parity: the MLlib port matched the pandas features to 1.4e-13, and 17–20 of the top 20 flags. Matching the features is not the same as matching the flags.
+  - Late Spark: the MLlib scorer was ready only on Nov 28; until then a pandas stand-in did the scoring.
+  - External drift:
+    - v1 was retired on Nov 5 and caught on Nov 22.
+    - The v2 fix restored live trades on Nov 30.
+    - The consumer crash-looped whenever a store was down.
+  - Merges happened on the eve of the Oct 28 deadline, not on Oct 28.
+  - The debrief does not mention 1–2-trade windows, so no `--min-trades` note was added.
+  - To stay within 300 words:
+    - Shorter wording in the ingestion, Python image, Phase 1 crunch and VM-limits bullets.
+    - Dropped "so a retired endpoint shows up in a day, not weeks" (the drift bullet now gives the Nov 5 → Nov 22 gap).
+    - Dropped "that close within hours" (repeats "same-day games").
+  - Skipped the optional "went well" clause about scheduled Spark scoring and the dashboard pages, because it would push the debrief past 300 words.
+- Verified: `docker run --rm --memory 1g --user 1000:1000 -e HOME=/tmp -v "$PWD":/app -w /app --entrypoint sh polymarket-python:dev -c "pip install --user -q python-docx && python Assignments/phase-02/deliverables/debrief.py"` → `wrote Assignments/phase-02/deliverables/debrief.docx`
+- Verified: `wc -w Assignments/phase-02/deliverables/debrief.md` → `300` (was 298)
+- Verified: LibreOffice headless (`brd-libreoffice:tmp`, Carlito = Calibri metrics) `soffice --convert-to pdf debrief.docx; pdfinfo debrief.pdf` → `Pages: 1`
+  - The text ends at 430 pt of the 792 pt page, about half a page (it ended at 444 pt before).
+  - The PDF was written to a scratch folder, not the repo.
+- Files: Assignments/phase-02/deliverables/debrief.{md,docx}, Assignments/phase-02/reports/roshit.md
+- Next: push `Phase2SlavaS5` and update PR #23; Slava and Kevin confirm the wording.
+- Human check: the Dec 2 Decisions row on `main` gives 19/20 top-20 overlap after `--min-trades 3`; the parity line keeps Kevin's "17–20 of the top 20", which was measured before that change.
 ### 2026-12-02 01:39 CT · S3 · done (taken over from Slava)
 - Did: `scripts/schedule_scorer.sh` (delay, then `submit.sh --hours $SCORER_HOURS --threshold $SCORE_THRESHOLD --min-trades $SCORE_MIN_TRADES` every `SCORER_INTERVAL_MINUTES`; exit-code mapping 0/2/75/other; SIGTERM-safe background child + `wait`; prunes run directories beyond `MODEL_KEEP_RUNS`); `scheduler` service (`<<: *spark`, default stack, `restart: unless-stopped`, depends on `cassandra-init`, `mysql-migrate`, `mysql`); scheduler variables in `x-spark.environment` and `.env.example`; `restart: unless-stopped` on kafka, cassandra and mysql; "Scheduled runs" in `spark-jobs/README.md`; CONTRACTS §2 rows.
 - Verified: `docker compose config --services` → 11 default services (+ `spark-scorer`, `scorer` in `jobs`); `docker compose config scheduler` lists `MYSQL_HOST`, `CASSANDRA_HOST`, `KAFKA_BOOTSTRAP_SERVERS`, the `SCORE_*`/`SCORER_*` variables, `mem_limit` 1.465 GiB, `restart: unless-stopped`

@@ -25,7 +25,7 @@ df = f.apply(raw)
 st.title("Flagged windows")
 st.caption(f"Time windows the Spark K-means job scored as far from every cluster centroid. "
            f"Source: `{schema.flagged.table}` on `{settings.database_label}`. All times UTC.")
-st.caption("A flag means \"worth a closer look\", not evidence of manipulation.")
+st.caption("A flag means \"statistically unusual, worth a closer look\". Analysts decide; it is not evidence of wrongdoing.")
 
 if df.empty:
     st.info("No flagged windows match these filters. Widen the time range or lower the minimum score.")

@@ -36,7 +36,7 @@ Two seconds of hand-over per slide are inside these times. If the demo runs long
 
 ### 2. Who it serves (Kevin, 0:45)
 - **Headline:** "Every stakeholder has a place where they meet the platform."
-- Upstream: Polymarket APIs (polled read-only every 30 s), data engineering (Pipeline health page), the listings team (rules text beside every flag), compliance policy owners (they set the flag threshold, default 2.0).
+- Upstream: Polymarket APIs (polled read-only every 30 s), data engineering (Pipeline health page), the listings team (rules text beside every flag), compliance policy owners (they set the flag threshold and trade floor in `.env`: `SCORE_THRESHOLD` 2.0, `SCORE_MIN_TRADES` 3).
 - Downstream: MIS analysts (the Flagged windows queue and Validation page), Investigations and Legal (drill from a flag to its raw trades), CRO, CFO and CFTC (KPIs and the audit trail from review records and `model_runs`).
 - Visual: the BRD §3 stakeholder table, with a dashboard page name next to each row.
 - Source: BRD §3; dashboard pages.
@@ -72,7 +72,7 @@ Two seconds of hand-over per slide are inside these times. If the demo runs long
 
 ### 7. Live demo (Kevin, 3:00)
 - Pipeline health → Flagged windows → Market drill-down (raw trades from Cassandra, rules text) → Model page (elbow, k) → `e2e_check.py --flagged` in the terminal.
-- Fresh live trades from the last 24 hours, scored at T-15.
+- Fresh live trades from the last 24 hours, scored by the scheduler every 15 minutes (S3).
 - Word for word, with a backup for every step: [`presentation-demo-script.md`](presentation-demo-script.md).
 
 ### 8. Value: ROI and KPIs (Roshit, 0:45)
@@ -108,4 +108,4 @@ Two seconds of hand-over per slide are inside these times. If the demo runs long
 - Roshit: slides from this outline (PowerPoint).
 - Alvin: the A3 diagram exported as an image for slide 3.
 - Slava: confirm slide 9's three lines against the final debrief.
-- Kevin: the T-15 scoring run, then fill the `[…]` values in the demo script from it.
+- Kevin: at T-15, check the Model page shows a scheduled run under 15 min old (or run `docker compose run --rm --no-deps spark-scorer`), then fill the `[…]` values in the demo script from it.

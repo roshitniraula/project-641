@@ -28,7 +28,7 @@ Spark MLlib K-means scorer (spark-jobs/score_windows_spark.py, via submit.sh)
   - k chosen by the elbow rule; windows far from their cluster centre are flagged
   - default: Spark local mode in the spark-scorer container (docker compose run --rm spark-scorer)
   - opt-in: Spark on YARN with HDFS for features/models (`hadoop` profile, stretch goal)
-  - scheduled runs: scheduler service (S3, in progress); manual runs until then
+  - scheduled runs: the `scheduler` service runs it every 15 min, one run at a time (S3); flagged = score ≥ 2.0 and ≥ 3 trades
         │
         ▼
 Streamlit dashboard (dashboard/): flagged windows, market drill-down,
@@ -184,7 +184,7 @@ Phase 2 is due **Wed Dec 2, 2026, 6 pm CT**. The work order, contracts and per-t
 
 **Demo:** [`docs/demo-runbook.md`](docs/demo-runbook.md) has the T-60 setup, the 3-minute live path and the fallbacks.
 
-**Open:** scheduled scoring (S3), market rotation (S2) and the Hadoop profile (A2/R2/S4) are open PRs or not yet started; see the PR list and `STATUS.md`.
+**Done for Phase 2 (Dec 2):** trades from Data API v2 (S0), consumer retries (S1), market rotation (S2), the `model_runs` table (A1), the Spark MLlib scorer (R1) and scheduled scoring (S3), the Model and health pages (K1, K2), the end-to-end check (K3) and the deliverables (BRD, diagram, deck, debrief in `Assignments/phase-02/deliverables/`). The default stack is 11 services and restarts itself after a reboot. **Future work:** the Hadoop profile (A2/R2/S4).
 
 ## Docs
 

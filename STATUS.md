@@ -97,6 +97,20 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-12-02 | `Phase2RoshitR1` (#18) | Roshit | review fixes | Merged A1; `spark-scorer` depends on `mysql-migrate`; flags replaced only within the scored period; `--min-trades 3`; abandoned runs closed; `traded_at` range pushed down. Acceptance re-run on the demo VM |
 | 2026-12-02 | `Phase2RoshitS3` | Roshit | checkout | S3 (scheduled Spark scoring) taken over from Slava to balance the load: `scripts/schedule_scorer.sh` + `scheduler` service; stores get `restart: unless-stopped` |
 | 2026-12-02 | `Phase2RoshitS3` | Roshit | PR opened | S3 acceptance on the demo VM: runs every 3 min in test (succeeded, k=4, 864 windows, 16 flagged), manual run during a scheduled one exits 75, peak 866 MiB, stop 0.3 s, pruning keeps MODEL_KEEP_RUNS. Merged without a teammate review (Roshit's call, deadline day) |
+| 2026-12-02 | `Phase2RoshitR1` (#18) | Roshit | merged | R1 Spark MLlib scorer on `main` (review fixes in) |
+| 2026-12-02 | `Phase2SlavaS0` (#20 via #30) | Roshit | merged | S0 Data API v2 trades on `main`; 10 tests pass |
+| 2026-12-02 | `Phase2SlavaS1` (#21 via #31) | Roshit | merged | S1 consumer retries on `main`; 7 tests pass |
+| 2026-12-02 | `Phase2SlavaS2` (#22 via #32) | Roshit | merged | S2 market rotation on `main` (48 h end-date filter accepted); conflict with S0 resolved keep-both; 17 puller tests pass. Live: `rotation: added 7 market(s)`, `10/10 snapshots valid` |
+| 2026-12-02 | `Phase2KevinK1` (#24 via #33) | Roshit | merged | K1 Model page on `main`; 11 dashboard tests pass |
+| 2026-12-02 | `Phase2KevinK2` (#25 via #34) | Roshit | merged | K2 health probes on `main`; 26 dashboard tests pass |
+| 2026-12-02 | `Phase2KevinK3` (#26 via #35) | Roshit | merged | K3 `e2e_check.py` and demo runbook on `main` |
+| 2026-12-02 | `Phase2KevinK4` (#27 via #36) | Roshit | merged | K4 presentation outline, demo script and Q&A on `main` |
+| 2026-12-02 | `Phase2AlvinA3` (#29 via #37) | Roshit | merged | A3 diagram on `main` as the interim final; Alvin asked for the scheduler node, 11 services, the trade floor, the footer wording and a `.vsdx` by noon CT |
+| 2026-12-02 | `Phase2RoshitS3` (#38) | Roshit | merged | S3 scheduler on `main`; stack redeployed from `main`: 11 services, stores `restart: unless-stopped` |
+| 2026-12-02 | `Phase2RoshitR3` (#19) | Roshit | merged | R3 final BRD on `main`: .md, .docx, .pdf (1 page) |
+| 2026-12-02 | `Phase2SlavaS5` (#23 via #39) | Roshit | merged | S5 debrief on `main` with Kevin's review corrections (300 words, ½ page) |
+| 2026-12-02 | `17NovPhase2Reqs` (#16) | Roshit | merged | Marked merged by GitHub: its docs reached `main` with A1 |
+| 2026-12-02 | `Phase2RoshitWrapup` | Roshit | PR opened | Wrap-up: README status, runbook re-timed on the demo VM, presentation docs (scheduler, trade floor), dashboard caption wording, final deck (.pptx/.pdf) in deliverables |
 
 ## Next up
 
@@ -115,8 +129,10 @@ Phase 1 catch-up (due Oct 28), in merge order:
 
 Phase 2 (due Dec 2, 6 pm CT). Briefs, contracts and waves: [`Assignments/phase-02/`](Assignments/phase-02/README.md).
 
-- [ ] Wave 0: A1 `Phase2AlvinA1` (Alvin)
-- [ ] Wave 1: R1 `Phase2RoshitR1` (Roshit), A2 `Phase2AlvinA2` (Alvin), S1 `Phase2SlavaS1` (Slava), S2 `Phase2SlavaS2` (Slava), K1 `Phase2KevinK1` (Kevin), K2 `Phase2KevinK2` (Kevin)
-- [ ] Wave 2: R2 `Phase2RoshitR2` (Roshit), S3 `Phase2SlavaS3` (Slava), S4 `Phase2SlavaS4` (Slava), K3 `Phase2KevinK3` (Kevin)
-- [ ] Wave 3: R3 final BRD (Roshit), A3 final diagram (Alvin), S5 debrief (Slava), K4 presentation (Kevin); dry run Dec 1
-- [ ] Open: name the demo VM (≥10 GB RAM); confirm what was submitted for Phase 1 on Oct 28
+- [x] Wave 0: A1 (Alvin), S0 (Slava)
+- [x] Wave 1: R1 (Roshit), S1, S2 (Slava), K1, K2 (Kevin). A2 (Hadoop profile) is future work
+- [x] Wave 2: S3 (scheduler; done by Roshit), K3 (Kevin). R2 and S4 are future work (no ≥10 GB Intel/AMD VM)
+- [x] Wave 3: R3 final BRD (Roshit), S5 debrief (Slava), K4 presentation docs (Kevin); A3 diagram merged as interim
+- [ ] A3 follow-up (Alvin, by noon CT Dec 2): scheduler node, 11 services, trade floor, footer wording, `.vsdx`
+- [ ] Dry run with all four (4 pm CT Dec 2); upload BRD (.docx + .pdf), diagram, debrief to D2L by 6 pm CT
+- [x] Demo VM named: Roshit's (aarch64, 7.2 GB + 4 GB swap), Spark local mode

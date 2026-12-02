@@ -1,6 +1,6 @@
 # Demo runbook (Phase 2, Dec 2)
 
-For whoever drives the live demo on the demo VM (Roshit's VM, Spark local mode; see `Assignments/phase-02/README.md`, update 2026-11-29). Every command runs from the repo root. Timings were measured on a 7 GB, 3-CPU x86_64 VM on Dec 1. The demo VM is aarch64, so re-time T-60 there during the dry run.
+For whoever drives the live demo on the demo VM (Roshit's VM, Spark local mode; see `Assignments/phase-02/README.md`, update 2026-11-29). Every command runs from the repo root. Timings were measured on a 7 GB, 3-CPU x86_64 VM on Dec 1 and re-measured on the demo VM itself (aarch64, 4 vCPU, 7.2 GB + 4 GB swap) on Dec 2; where they differ, the Dec 2 figure is given.
 
 The demo uses **fresh live trades**. Data API v2 trades flow again (S0), so the trade we trace and the windows we score are from the last 24 hours, not the October backfill. The backfill is only a fallback.
 
@@ -8,8 +8,8 @@ A flag means a window's trading is **statistically unusual and worth a closer lo
 
 ## Prerequisites (do these the day before)
 
-- **RAM:** at least 7 GB free for the default stack. `free -g`: the stack uses about 4 GB, and a Spark run adds up to 1.5 GB (`mem_limit: 1500m`).
-- **Code on the demo VM** includes S0 (Data API v2 trades), A1 (`model_runs` + `mysql-migrate`), R1 (`spark-scorer`), K1/K2 (Model and health pages) and S1 (consumer retries). Merged to `main` is best; otherwise check out the branch that merges them (`Phase2KevinK3` does).
+- **RAM:** the demo VM has 7.2 GB and **needs its 4 GB swapfile** (`swapon --show` lists `/swapfile`; it's in `/etc/fstab`). Measured Dec 2 during a scheduled Spark run with a browser loading the dashboard: at least 1.7 GB of RAM still available, up to 767 MB of swap used, scheduler peak 971 MiB of its 1.5 GiB cap, no container OOM-killed. Before going on stage, close everything except the browser and one terminal (file manager, extra terminals, editors, Claude Code).
+- **Code on the demo VM:** everything is on `main` as of Dec 2 (S0–S3, A1, R1, K1–K4). `git checkout main && git pull`. The containers mount the repo folder, so don't switch branches in it while the stack runs.
 - **Images built**, so nothing downloads on stage:
   ```
   docker compose build                              # polymarket-python:dev
@@ -24,14 +24,14 @@ A flag means a window's trading is **statistically unusual and worth a closer lo
 | Step | Command / action | Expect | Time (Dec 1) |
 |---|---|---|---|
 | 1 | `docker compose up -d` | stores healthy; `mysql-migrate`, `kafka-init`, `cassandra-init` Exited (0) | 2–3 min from cold |
-| 2 | `docker compose ps -a` | `puller`, `loader`, `consumer`, `dashboard` Up; no `Restarting` | — |
+| 2 | `docker compose ps -a` | `puller`, `loader`, `consumer`, `dashboard`, `scheduler` Up; no `Restarting` | — |
 | 3 | `docker compose logs --since 2m puller \| grep "INFO cycle"` | `N/10 snapshots valid; K new trades`, **no** `HTTP 410` | — |
-| 4 | Top up the last 24 h of trades (only 2–3 tracked markets still trade until S2 merges): `docker compose run --rm --no-deps --entrypoint python puller scripts/pull_polymarket.py backfill --hours 24 --outdir data` | `backfill …: N trades -> data/outbox/ready/…` (892 on Dec 1); the consumer logs `wrote … trades` within a minute. Duplicates are skipped (same `record_id`) | < 1 min |
-| 5 | **At T-15, not earlier** (until the scheduler exists): score with `docker compose run --rm spark-scorer`. The health page's Spark row is 🟢 only while the last success is under 30 min old (2 × `SCORER_INTERVAL_MINUTES`); a T-60 run shows 🔴 on stage. | ends with `run <uuid> succeeded: engine=spark-local k=… windows=… flagged=…` (Dec 1: k=4, 192 windows, 3 flagged) | about 3 min |
-| 6 | `docker compose run --rm --no-deps --entrypoint python dashboard scripts/e2e_check.py --flagged` | 7 lines, none FAIL, `RESULT: PASS`, exit 0; HDFS is SKIP | about 10 s |
+| 4 | Top up the last 24 h of trades (S2 keeps 10 trading markets; Dec 2: `rotation: added 7 market(s)`, `10/10 snapshots valid`): `docker compose run --rm --no-deps --entrypoint python puller scripts/pull_polymarket.py backfill --hours 24 --outdir data` | `backfill …: N trades -> data/outbox/ready/…` (892 on Dec 1, 3,074 on Dec 2); the consumer logs `wrote … trades` within a minute. Duplicates are skipped (same `record_id`) | < 1 min |
+| 5 | Scoring is automatic: the `scheduler` runs every 15 min (S3; first run 2 min after `up`). At T-15, check `docker compose logs --tail 3 scheduler` (or the Model page) shows a `status=succeeded` run under 15 min old. Only if not: `docker compose run --rm --no-deps spark-scorer` (**always `--no-deps`** while the stack is up; without it Compose may recreate the stores). | `scheduler: run finished status=succeeded exit=0 duration=…s` (Dec 2: k=4, 864 windows, 16 flagged). A manual run during a scheduled one prints `skipped: …` and exits 75: just wait | 35–60 s per run on the demo VM |
+| 6 | `docker compose run --rm --no-deps --entrypoint python dashboard scripts/e2e_check.py --flagged` | 7 lines, none FAIL, `RESULT: PASS`, exit 0; HDFS is SKIP (Dec 2: `RESULT: PASS (6 pass, 0 fail, 1 skip)`, top flag score 11.53) | about 10 s |
 | 7 | Open http://localhost:8501 → **Pipeline health** | stages 0–4 🟢; 5 HDFS and 6 YARN ⚪ Not running (expected) | — |
 
-If the scheduler (S3) has merged, it scores every 15 min by itself; step 5 is then optional, and the Model page shows the scheduled runs.
+**After a reboot** the whole stack comes back by itself (every long-running service, including the stores, is `restart: unless-stopped`); give Cassandra about a minute, then start at step 2.
 
 **Dec 1 browser walk-through** (Chromium, 1440×900, this VM; machine time only, excluding talking): Pipeline health 14 s to fully render on first load · Flagged windows → row → Open drill-down 22 s · Fetch raw trades + rules text 4 s · Model page 10 s · `e2e_check.py --flagged` 7 s. Open every page once before going on stage so the first load isn't on stage.
 
@@ -49,13 +49,13 @@ If the scheduler (S3) has merged, it scores every 15 min by itself; step 5 is th
 
 Steps 4–5 of the original plan (YARN UI, HDFS directories) apply only if the stretch goal happened.
 
-**Likely question on the top flag:** windows with only 1–2 trades can score high (Dec 1's top flag had 2 trades). That's a documented limitation of the K-means distance score, not a bug. Say: "it's unusual relative to that market's normal pattern; an analyst would look and likely dismiss it."
+**Likely question on a small flag:** a window needs at least 3 trades to be flagged (`SCORE_MIN_TRADES`, since Dec 2; scoring is unchanged), but a 3–5 trade window in a very quiet market can still rank high (Dec 2: #2 had 3 trades, $15). Say: "it's unusual relative to that market's own baseline; the trade floor and threshold are compliance settings, and an analyst would look and likely dismiss it."
 
 ## Fallbacks
 
 | If… | Do this |
 |---|---|
-| The **Spark run fails** or is slow | Re-run once: `docker compose run --rm spark-scorer`. If it fails again, show the previous successful run on the **Model** page (run history). With the scheduler running: `docker compose stop scheduler` first, then `start` it again afterwards. |
+| The **Spark run fails** or is slow | Re-run once: `docker compose run --rm --no-deps spark-scorer`. If it fails again, show the previous successful run on the **Model** page (run history). With the scheduler running: `docker compose stop scheduler` first, then `start` it again afterwards. |
 | **Exit 75** from `spark-scorer` | Another run holds the lock (`data/locks`). Wait for it, or show its result. |
 | **Exit 2** from `spark-scorer` | No trades in the scored period. Run step 4 (backfill), then score again. |
 | **Polymarket is down** / the puller logs errors | Nothing to fix live: the trades already backfilled in step 4 are in Cassandra and scored. Trace with `e2e_check.py --flagged`. |

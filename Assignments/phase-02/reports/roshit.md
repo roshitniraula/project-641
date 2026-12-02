@@ -126,3 +126,12 @@ Append one entry per agent turn, newest at the bottom, then commit it together w
 - Files: scripts/schedule_scorer.sh, docker-compose.yml, .env.example, spark-jobs/README.md, Assignments/phase-02/CONTRACTS.md, STATUS.md, Assignments/phase-02/reports/roshit.md
 - Next: merge; recreate the stack from `main` so the stores get the restart policy and the scheduler runs every 15 min
 - Contract questions / blockers: none
+
+### 2026-12-02 01:59 CT · Wrap-up and demo VM verification · done
+- Did: README status (S3 done, 11 services, future work); runbook re-timed on the demo VM (aarch64) with measured RAM, scheduler-based scoring, `--no-deps`, reboot note and the trade-floor talking point; presentation outline/script/Q&A updated (scheduler, `SCORE_THRESHOLD`/`SCORE_MIN_TRADES`); dashboard caption no longer says "manipulation"; STATUS log rows for every merge; final deck `presentation-final.pptx` + `.pdf` (16 slides, live screenshots from the demo VM, updated diagram).
+- Verified: stack on `main` → 11 services Up; puller `10/10 snapshots valid`; scheduler `status=succeeded` every 15 min (k=4, 864 windows, 16 flagged, 37–71 s)
+- Verified: `e2e_check.py --flagged` → `RESULT: PASS (6 pass, 0 fail, 1 skip)`; health page stages 0–4 🟢, HDFS/YARN ⚪
+- Verified: memory during a scheduled run + headless browser → min available 1,696 MB, max swap 767 MB, scheduler peak 971 MiB, no OOMKilled
+- Verified: dashboard tests 26 passed; `docker compose config` valid
+- Human check: reboot test (`sudo reboot`, then `docker compose ps`); dry run with all four at 4 pm CT; D2L upload by 6 pm CT; Alvin's `.vsdx` export
+- Contract questions / blockers: none

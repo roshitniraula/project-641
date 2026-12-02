@@ -2,7 +2,7 @@
 
 Word for word, with the exact clicks from [`docs/demo-runbook.md`](../../../docs/demo-runbook.md). Every step has a backup line: if the page doesn't load within about 5 seconds, say the backup line and switch to that screenshot (see "Backup material" below). Values in `[…]` come from the T-15 scoring run on the demo VM; fill them in at the dry run.
 
-**Before you start:** the stack is up, the scorer ran at T-15, every page has been opened once (the first load takes about 14 s), the sidebar is set to **Time range: Last 24 hours**, and a terminal is open at the repo root with a large font. The browser starts on **Pipeline health**.
+**Before you start:** the stack is up, the scheduler's last run is under 15 min old (Model page), every page has been opened once (the first load takes about 14 s), the sidebar is set to **Time range: Last 24 hours**, and a terminal is open at the repo root with a large font. The browser starts on **Pipeline health**.
 
 ---
 
@@ -25,7 +25,7 @@ Word for word, with the exact clicks from [`docs/demo-runbook.md`](../../../docs
 
 > "Here's why it stood out: these bars show where this window sits against every other window. This is the Spark run that flagged it. Now the evidence: these are the raw trades straight from Cassandra, and Spark counted the same number, so the numbers tie out. And this is the market's rules text from MySQL, our unstructured data, so the analyst sees what the market actually resolves on."
 
-If the top flag has only 1–2 trades, add: "Only [2] trades, but large for this quiet market. That's exactly what an analyst checks and often dismisses."
+If a flag has only a few trades, add: "Windows need at least 3 trades to be flagged at all. This one is small in dollars but unusual for this quiet market. That's exactly what an analyst checks and often dismisses."
 
 **Backup:** "Here's the trace from the dry run: two trades, and the counts match." → screenshot 3.
 
@@ -52,7 +52,7 @@ It takes about 7 s. **Backup:** "Here's the output we captured an hour ago." →
 
 ## Backup material (capture on the demo VM at the dry run)
 
-Take these on the **demo VM** with the stack in its demo state (fresh data, scored at T-15). Dec 1 versions from Kevin's VM are in `~/demo-backup-2026-12-01/` on that VM, as a fallback only.
+Take these on the **demo VM** with the stack in its demo state (fresh data, scored by the scheduler). Dec 2 captures from the demo VM are on the deck's backup slides A1–A4. Dec 1 versions from Kevin's VM are in `~/demo-backup-2026-12-01/` on that VM, as a fallback only.
 
 | # | Screenshot | How |
 |---|---|---|

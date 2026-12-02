@@ -25,11 +25,12 @@ x-python: &python
     MYSQL_PASSWORD: ${MYSQL_PASSWORD:-apppass}
     MYSQL_DATABASE: ${MYSQL_DATABASE:-polymarket}
     DATA_DIR: data
+    KAFKA_CONSUMER_GROUP: ${KAFKA_CONSUMER_GROUP:-polymarket-sink}
+    STORE_RETRY_MAX_SECONDS: ${STORE_RETRY_MAX_SECONDS:-60}
+    PULLER_MARKETS: ${PULLER_MARKETS:-10}
     WEBHDFS_URL: ${WEBHDFS_URL:-http://namenode:9870}
     YARN_RM_URL: ${YARN_RM_URL:-http://resourcemanager:8088}
     SCORER_INTERVAL_MINUTES: ${SCORER_INTERVAL_MINUTES:-15}
-    KAFKA_CONSUMER_GROUP: ${KAFKA_CONSUMER_GROUP:-polymarket-sink}
-    STORE_RETRY_MAX_SECONDS: ${STORE_RETRY_MAX_SECONDS:-60}
 
 # Spark services (spark-scorer, and the scheduler in S3) share this. YAML merges are shallow, so
 # the environment repeats every x-python variable; services using it add no environment: of
@@ -182,9 +183,7 @@ services:
       - -c
       - |
         [ -f data/metadata/markets.json ] || python scripts/pull_polymarket.py discover --limit $${PULLER_MARKETS} --outdir data || exit 1
-        exec python scripts/pull_polymarket.py collect --interval 30 --outdir data
-    environment:
-      PULLER_MARKETS: ${PULLER_MARKETS:-10}
+        exec python scripts/pull_polymarket.py collect --interval 30 --outdir data --target-active $${PULLER_MARKETS}
     restart: unless-stopped
 
   # Publishes completed puller files to Kafka.
@@ -280,6 +279,8 @@ services:
     entrypoint: ["spark-jobs/submit.sh"]
     depends_on:
       cassandra-init:
+        condition: service_completed_successfully
+      mysql-migrate:   # model_runs must exist before a run inserts its row (A1)
         condition: service_completed_successfully
       mysql:
         condition: service_healthy

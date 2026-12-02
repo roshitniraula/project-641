@@ -15,25 +15,25 @@ docker compose run --rm spark-scorer                    # also writes MySQL and 
 docker compose run --rm spark-scorer --end 2026-10-22T21:00 --hours 24   # a fixed historical period
 ```
 
-Options (the defaults match the pandas scorer): `--hours 24`, `--window-minutes 15`, `--threshold 2.0`, `--min-cluster-share 0.05` and `--seed 641`. `--k N` fixes k; leave it out and the elbow rule picks k over `--k-min 2`..`--k-max 8`. `--end YYYY-MM-DDTHH:MM` (UTC) sets the end of the period, and `--dump-json PATH` writes the parity file.
+Options (the defaults match the pandas scorer): `--hours 24`, `--window-minutes 15`, `--threshold 2.0`, `--min-trades 3`, `--min-cluster-share 0.05` and `--seed 641`. `--k N` fixes k; leave it out and the elbow rule picks k over `--k-min 2`..`--k-max 8`. `--end YYYY-MM-DDTHH:MM` (UTC) sets the end of the period, and `--dump-json PATH` writes the parity file.
 
 Each run that isn't a dry run:
-- adds a row to MySQL `model_runs` (`running`, then `succeeded` or `failed`)
-- replaces `flagged_windows` for the markets it scored; each row's `features` JSON includes `run_id`
+- adds a row to MySQL `model_runs` (`running`, then `succeeded` or `failed`), after marking any `running` row a killed run left behind as `failed` (`abandoned: …`); the lock guarantees no other run is in progress
+- replaces `flagged_windows` for the markets it scored **within its period** `[start, end)`; older flags stay. A window is flagged when its score is at least `--threshold` and it has at least `--min-trades` trades. Each row's `features` JSON includes `run_id`
 - saves the K-means model to `MODEL_DIR/<run_id>` and every scored window (features, `cluster`, `anomaly_score`) as Parquet to `FEATURES_DIR/<run_id>`. By default these are `data/models/` and `data/features/`.
 
-Exit codes: 0 succeeded, 1 failed (its `model_runs` row is set to `failed` with the error), 2 nothing to score (no trades, or no market with 8 active windows; nothing is written), 75 skipped because another scoring run holds `data/locks/scorer.lock`. On success the last line is `run <run_id> succeeded: engine=spark-local k=<k> windows=<n> flagged=<m>`. A run takes about 50 s on a 7 GB VM.
+Exit codes: 0 succeeded, 1 failed (its `model_runs` row is set to `failed` with the error), 2 nothing to score (no trades, or no market with 8 active windows; nothing is written), 75 skipped because another scoring run holds `data/locks/scorer.lock`. On success the last line is `run <run_id> succeeded: engine=spark-local k=<k> windows=<n> flagged=<m>`. A run takes about 45–50 s on a 7 GB VM (45 s on the aarch64 demo VM, Dec 2). Trades are read with a `traded_at` range filter, so the connector can push the period down to Cassandra instead of reading the whole table.
 
 **Elbow rule (deterministic):** fit `KMeans(k, seed, maxIter=100)` for each k in the range, then scale k and `trainingCost` to 0..1. Choose the k farthest from the straight line between the first and last points; on a tie, the smaller k wins. On the October data it chose k=5 (Oct 21–22, 8 markets) and k=4 (Oct 28, 6 markets).
 
 **Rules that keep the job portable to YARN:** Python 3.8 syntax (`timezone.utc`, no `match`, no `X | Y` types), and no Python UDFs, `pandas_udf` or RDD lambdas, because YARN executors have no Python. Everything is DataFrame built-ins and `pyspark.ml`. Python runs only on the driver, which writes MySQL with SQLAlchemy.
 
-**Parity with the pandas scorer** (`parity_check.py`: equal `windows_scored`, every feature within 1e-6; the top-20 overlap is information only, since k-means initialisation differs). With `--k 4`, checked 2026-11-28:
+**Parity with the pandas scorer** (`parity_check.py`: equal `windows_scored`, every feature within 1e-6; the top-20 overlap is information only, since k-means initialisation differs). With `--k 4`, checked 2026-12-02 (with `--min-trades 3`; on 2026-11-28, without the floor, it was 27 / 27 flagged, 17/20 and 23 / 23, 20/20):
 
 | Period | Windows | Max feature difference | Flagged (Spark / pandas) | Top-20 overlap |
 |---|---|---|---|---|
-| `--end 2026-10-22T21:00 --hours 24` | 768 | 2.3e-14 | 27 / 27 | 17/20 |
-| `--end 2026-10-29T00:00 --hours 17` | 408 | 1.4e-13 | 23 / 23 | 20/20 |
+| `--end 2026-10-22T21:00 --hours 24` | 768 | 2.3e-14 | 21 / 21 | 19/20 |
+| `--end 2026-10-29T00:00 --hours 17` | 408 | 1.4e-13 | 22 / 22 | 19/20 |
 
 ```
 docker compose run --rm spark-scorer --dry-run --k 4 --end $END --hours 24 --dump-json data/parity_spark.json
@@ -41,7 +41,7 @@ docker compose run --rm scorer --dry-run --k 4 --end $END --hours 24 --dump-json
 docker compose run --rm --entrypoint python scorer spark-jobs/parity_check.py data/parity_spark.json data/parity_pandas.json
 ```
 
-**Known limitation: thin windows.** Every feature is z-scored against its own market's baseline. So in a quiet market, a window with one or two small trades can score above the threshold: one $100 trade in a market that barely trades looks unusual *for that market*. In the Oct 21–22 period, 15–20% of the top-20 flags are such windows. Scoring is deliberately unchanged; analysts dismiss them on the dashboard's Review page.
+**Known limitation: thin windows.** Every feature is z-scored against its own market's baseline. So in a quiet market, a window with one or two small trades can score above the threshold: one $100 trade in a market that barely trades looks unusual *for that market*. In the Oct 21–22 period, 15–20% of the top-20 flags were such windows. Scoring is deliberately unchanged, but since 2026-12-02 a window needs at least `--min-trades` (default 3) trades to be **flagged**, so these no longer reach the analysts' queue (Oct 21–22: 28 flags → 22). Windows with 3–4 small trades can still be flagged in very quiet markets; analysts dismiss them on the dashboard's Validation page.
 
 **Login fix in `submit.sh`:** Compose runs the container as `${UID}:${GID}`, which has no passwd entry in the image. `submit.sh` repeats the image's libnss-wrapper workaround, with a fix: the image's version puts a `:` in the comment field, which shifts Java's `user.home` and makes `spark-submit` fail with "basedir must be absolute".
 

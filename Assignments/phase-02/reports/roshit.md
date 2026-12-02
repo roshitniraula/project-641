@@ -38,3 +38,16 @@ Append one entry per agent turn, newest at the bottom, then commit it together w
 - Human check: open the dashboard's Flagged windows page and confirm the Spark run's flags appear (Oct 21–22 and Oct 28 windows).
 - Human check: after A1 merges, merge `origin/main` into this branch and add `mysql-migrate` (completed) to `spark-scorer`'s `depends_on`.
 - Contract questions / blockers: none open (the test window, passwd fix and ARM/YARN points are settled in the README update 2026-11-29).
+
+### 2026-12-02 01:20 CT · R1 · done (review fixes)
+- Did: merged A1 (`Phase2AlvinA1`, now #28 on `main`) into this branch (STATUS.md and `docker-compose.yml`: kept both); `spark-scorer` now depends on `mysql-migrate` (completed). Fixed Slava's #18 review: (1) `common.write_mysql` deletes flags only inside the scored period `[start, end)` (both scorers pass it); (2) a window is flagged only with `trade_count >= --min-trades` (default 3, both scorers; scoring unchanged); (3) `load_trades` filters on `traded_at` before deriving `ts`, so the connector can push the range down; (4) before inserting its row, a run marks any `running` row `failed` (`abandoned: …`; safe because `submit.sh` holds the lock). CONTRACTS §5/§6 and `spark-jobs/README.md` updated.
+- Verified: `docker compose up -d` → `polymarket-mysql-migrate | applied /sql/03_model_runs.sql`, Exited (0)
+- Verified: Python 3.8 `py_compile` of `common.py` and `score_windows_spark.py` in `polymarket-spark:dev` → `py38 compile OK`
+- Verified: `docker compose run --rm spark-scorer --end 2026-10-22T21:00 --hours 24` → `elbow costs: k=2 2956.9 … k=8 1058.1`, `k=5 (elbow)`, `flagged 22 windows with score >= 2.0 and >= 3 trades`, `run cb80c276-… succeeded: engine=spark-local k=5 windows=768 flagged=22`, real 0m45s
+- Verified: a fake `running` row inserted before that run → `failed | abandoned: the process ended before the run finished`
+- Verified: `docker compose run --rm spark-scorer --end 2026-10-29T00:00 --hours 17` → `k=4 windows=408 flagged=22`; flagged_windows by day before/after: Oct 21 3 · Oct 22 19 · Oct 28 23→22 (the Oct 28 flags of a market scored in both periods survived the Oct 21–22 run; the old code deleted them); `MIN(trade_count)` = 3 for every rewritten day
+- Verified: parity `--k 4` → Oct 21–22: 768/768 windows, max diff 2.29e-14, top-20 19/20, flagged 21/21, `PARITY OK`; Oct 28: 408/408, 1.39e-13, 19/20, 22/22, `PARITY OK`
+- Verified: concurrent run → `skipped: another scoring run is in progress`, exit=75; `--end 2026-09-01T00:00` → `no valid trades …`, exit=2, 0 `model_runs` rows; 0 rows left `running`
+- Files: docker-compose.yml, spark-jobs/common.py, spark-jobs/score_windows_spark.py, spark-jobs/score_windows_local.py, spark-jobs/README.md, Assignments/phase-02/CONTRACTS.md, STATUS.md, Assignments/phase-02/reports/roshit.md
+- Next: merge `origin/main`, push, merge #18; then S3 (scheduler, taken over from Slava to balance load)
+- Contract questions / blockers: none (CONTRACTS §5/§6 updated here by Roshit, the contract owner)

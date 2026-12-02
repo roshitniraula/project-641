@@ -7,25 +7,32 @@ CIS 641 Big Data Platform Project (Fall 2026). A platform that ingests live Poly
 ## Architecture
 
 ```
-Polymarket public APIs (poll on schedule, e.g. every 30s)
+Polymarket public APIs: Gamma (markets), CLOB (order books), Data API v2 (trades)
+        │  puller polls every 30 s (scripts/pull_polymarket.py)
+        ▼
+JSONL files in data/outbox/  (replayable; backfill writes here too)
+        │  loader (ingestion/producer.py)
+        ▼
+Kafka, 3 topics × 3 partitions, keyed by market_id:
+  polymarket-trades · polymarket-snapshots · polymarket-markets
+        │  consumer group polymarket-sink (streaming/consumer.py)
+        ├──────────────────────────────┐
+        ▼                              ▼
+Cassandra                         MySQL
+  trades_by_market (raw trades)     markets (incl. rules_text, unstructured)
+  snapshots_by_market               flagged_windows, model_runs
+        │                              ▲
+        ▼                              │
+Spark MLlib K-means scorer (spark-jobs/score_windows_spark.py, via submit.sh)
+  - 15-minute (market, window) features from Cassandra trades + MySQL markets
+  - k chosen by the elbow rule; windows far from their cluster centre are flagged
+  - default: Spark local mode in the spark-scorer container (docker compose run --rm spark-scorer)
+  - opt-in: Spark on YARN with HDFS for features/models (`hadoop` profile, stretch goal)
+  - scheduled runs: scheduler service (S3, in progress); manual runs until then
         │
         ▼
-Kafka topic: polymarket-trades
-        │
-        ▼
-Consumer → Cassandra (raw trade log, partitioned by market)
-        │
-        ▼
-Spark batch job on Hadoop (YARN; runs periodically, not per-event):
-  - pulls recent trades from Cassandra
-  - joins market metadata from MySQL
-  - buckets trades into time windows per market
-  - computes window features, runs K-means
-  - uses HDFS for staging data and model output
-  - writes flagged windows back to MySQL
-        │
-        ▼
-Dashboard reads flagged_windows table from MySQL
+Streamlit dashboard (dashboard/): flagged windows, market drill-down,
+Model page (elbow, k, cluster shares), pipeline health for every stage
 ```
 
 Full rationale for these choices (why Kafka despite low volume, why K-means over GMM, how anomaly scoring works, validation approach) is in [`docs/proposal/architecture-draft.pdf`](docs/proposal/architecture-draft.pdf). Running Spark on Hadoop was decided later (2026-10-09) and is recorded in [`Assignments/phase-01.md`](Assignments/phase-01.md).
@@ -145,14 +152,14 @@ Current cross-component contracts are intentionally minimal. Schema owners shoul
 
 These apply to everyone, teammates and AI agents alike.
 
-1. **One branch per ticket item**, named `<area>/<short-description>` (e.g. `spark/feature-engineering`, `dashboard/flagged-table-view`). Branch from the latest `main`. Don't stack unrelated changes on one branch.
+1. **One branch per ticket item**, named `<area>/<short-description>` (e.g. `spark/feature-engineering`, `dashboard/flagged-table-view`). Branch from the latest `main`. Don't stack unrelated changes on one branch. **Phase 2 exception:** task branches are named `Phase2<Name><Task>` (e.g. `Phase2AlvinA1`) and start from `17NovPhase2Reqs`; see [`Assignments/phase-02/README.md`](Assignments/phase-02/README.md#branches-and-prs).
 2. **Log in [`STATUS.md`](STATUS.md)** at each of these moments. Append a row to its Log table:
    - when you check out a new branch
    - when you open its PR
    - when it merges
 
    Record any design decision in its Decisions table at the same time.
-3. **Roshit reviews every PR before it merges into `main`.** Don't merge your own PR; ask Roshit for review.
+3. **Roshit reviews every PR before it merges into `main`.** Don't merge your own PR; ask Roshit for review. Roshit's own PRs need an approval from any one teammate.
 4. **No AI attribution** lines (e.g. "Co-Authored-By: …", "Generated with …") in commit messages or PR descriptions.
 
 ## Git workflow
@@ -163,15 +170,21 @@ These apply to everyone, teammates and AI agents alike.
 
 ## Current status
 
-Phase 1 is in progress, now due Oct 28. Decisions, the change log and the work queue are in [`STATUS.md`](STATUS.md). Deliverables and open questions are tracked in [`Assignments/phase-01.md`](Assignments/phase-01.md).
+Phase 2 is due **Wed Dec 2, 2026, 6 pm CT**. The work order, contracts and per-teammate briefs and logs are in [`Assignments/phase-02/`](Assignments/phase-02/README.md); decisions and the change log are in [`STATUS.md`](STATUS.md).
 
-- **Done:** folder structure, shared `docker-compose.yml`, environment contract, reference docs, a draft architecture diagram (`Assignments/`), the data puller (`scripts/pull_polymarket.py`, verified against the live API), the local scorer prototype, and the Streamlit dashboard (`dashboard/`).
-- **In review:** database schema (PR #5) and a first Kafka producer/consumer (`kafka/initial-setup`).
-- **Next:** wiring live data through Kafka into Cassandra and MySQL, the Python container, then the Spark container. The order is in `STATUS.md` under "Next up".
+**What runs** (default stack, fits a 7 GB VM: `docker compose up -d`):
+- Live collection: the puller collects trades from Data API v2 again (v1 was retired on Nov 5), plus snapshots and market metadata. Files → Kafka → Cassandra and MySQL, with consumer lag at 0.
+- ML layer: the PySpark MLlib K-means scorer, run on demand in Spark local mode with `docker compose run --rm spark-scorer`. Each run writes a `model_runs` row and its flagged windows. The pandas scorer stays as the parity reference.
+- Dashboard at http://localhost:8501: flagged windows, market drill-down (raw trades from Cassandra, rules text), Model page, and a health page for every stage.
+- End-to-end check: `docker compose run --rm --no-deps --entrypoint python dashboard scripts/e2e_check.py` traces one real trade through every stage (`--flagged` picks one from a flagged window).
 
-The original Phase 1 target was all three containers running, a test message moving through Kafka into Cassandra, and a MySQL `markets` table with sample rows. We don't yet know whether the Python and Hadoop containers add to that plan or replace part of it (Q1 in the tracker).
+**Profiles:**
+- `jobs`: on-demand `scorer` (pandas) and `spark-scorer`.
+- `hadoop` (opt-in, stretch goal): HDFS and YARN. The demo VM is ARM, and the Hadoop images are amd64-only, so the demo runs Spark in local mode and Hadoop is future work unless an Intel/AMD VM with ≥10 GB is available. Setup notes land in `docs/hadoop-setup.md` with A2.
 
-The Compose file has static configuration and health checks, but it still needs to be smoke-tested on a teammate VM with Docker; see the handoff checklist above. The proposal's category field, ingestion transport, and final K-means `k` remain open decisions.
+**Demo:** [`docs/demo-runbook.md`](docs/demo-runbook.md) has the T-60 setup, the 3-minute live path and the fallbacks.
+
+**Open:** scheduled scoring (S3), market rotation (S2) and the Hadoop profile (A2/R2/S4) are open PRs or not yet started; see the PR list and `STATUS.md`.
 
 ## Docs
 

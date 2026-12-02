@@ -2,6 +2,8 @@
 
 Guidance for AI coding agents working in this repository. Read this before touching any file.
 
+**Phase 2 (due Dec 2, 2026):** if you were given a Phase 2 task (R1–R3, A1–A3, S1–S5, K1–K4), start at [`Assignments/phase-02/README.md`](Assignments/phase-02/README.md), then read [`CONTRACTS.md`](Assignments/phase-02/CONTRACTS.md) and your teammate's brief. Those rules add to the ones below: report and commit after every turn.
+
 ## What this repo is
 
 A CIS 641 (Big Data Platform) team project: a surveillance dashboard that flags statistically unusual trading windows on Polymarket. Full context lives in [`README.md`](README.md) — read that first for the architecture and current status. This file is about how to navigate and act in the repo, not what the project does.
@@ -60,15 +62,15 @@ If a task spans multiple folders, treat it as multiple PRs scoped to one folder 
 
 Full text in the README's "Workflow rules". In short:
 
-1. **One branch per ticket item**, branched from the latest `main`.
+1. **One branch per ticket item**, branched from the latest `main`. **Phase 2 exception:** task branches are named `Phase2<Name><Task>` and start from `17NovPhase2Reqs`; see [`Assignments/phase-02/README.md`](Assignments/phase-02/README.md#branches-and-prs).
 2. **Update [`STATUS.md`](STATUS.md)**: append a Log row when you check out a new branch, when you open its PR, and when it merges. Add a Decisions row for every design decision you make or that the team settles. Never rewrite earlier rows.
-3. **Never merge into `main` yourself.** Roshit reviews every PR before it merges.
+3. **Never merge into `main` yourself.** Roshit reviews every PR before it merges; a teammate approves Roshit's own PRs.
 4. **No AI attribution** in commit messages or PR descriptions (no "Co-Authored-By: …" or "Generated with …" lines).
 
 ## Git workflow
 
 - `main` is protected — no direct pushes, PRs only.
-- Branch naming: `<area>/<short-description>`, matching the folder you're working in (e.g. `spark/feature-engineering`, `dashboard/flagged-table-view`).
+- Branch naming: `<area>/<short-description>`, matching the folder you're working in (e.g. `spark/feature-engineering`, `dashboard/flagged-table-view`). Phase 2 tasks use `Phase2<Name><Task>` instead (e.g. `Phase2AlvinA1`).
 - Scope one PR to one folder/owner area where possible — this keeps reviews fast and avoids cross-owner merge conflicts.
 - Don't commit `.env`, `__pycache__/`, `spark-warehouse/`, or other entries in `.gitignore`.
 - Verify locally against `docker-compose up -d` before opening a PR — each folder README has the exact command to confirm your piece works.

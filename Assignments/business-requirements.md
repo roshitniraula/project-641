@@ -46,5 +46,5 @@ The platform ranks every 15-minute market window by how unusual its trading is, 
 
 ## 5. Constraints
 
-- **A triage aid, not a detector:** a flag means "statistically unusual, worth a closer look", never proof of manipulation; analysts decide. No labelled data, so no precision or recall claims.
+- **A triage aid, not a detector:** a flag means "statistically unusual, worth a closer look", never proof of wrongdoing; analysts decide. No labelled data, so no precision or recall claims.
 - **Limits:** one or two small trades in a quiet market can score high, so windows with fewer than 3 trades are scored but not flagged. Salaries, triage share, time saved, vendor spend and penalty odds are estimates. **Future work:** Spark on YARN with HDFS.

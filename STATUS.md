@@ -50,6 +50,7 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-11-22 | `infra/puller-actions` | Kevin | checkout | GitHub Actions workflow `.github/workflows/puller.yml` runs the puller (discover → backfill → collect) on a hosted runner and uploads the JSONL files as the `puller-output` artifact |
 | 2026-11-22 | `infra/puller-actions` (#17) | Kevin | PR opened | Smoke run 45101341014 passed (10 markets, 3 snapshot files). Found: Data API v1 `/trades` now returns 410 (retired); puller trade collection needs a v2 migration, separate ticket |
 | 2026-12-01 | `Phase2AlvinA3` | Alvin | checkout | A3: final architecture diagram (`Assignments/phase-02/deliverables/architecture-final.drawio/.svg/.png`), drawn from `docker-compose.yml` on main plus open PR branches (#18 spark-scorer, A1 mysql-migrate, #20, #21, #24, #25). Hadoop (HDFS/YARN) dashed as future work; scheduler (S3) and hdfs-archiver (S4) not drawn (no code yet). Replaces the Phase 1 image on slide 3 (#27) |
+| 2026-12-01 | `Phase2AlvinA3` (#29) | Alvin | PR opened | A3 final architecture diagram (.drawio/.svg/.png) ready for Roshit's review |
 
 ## Next up
 

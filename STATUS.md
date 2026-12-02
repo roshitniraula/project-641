@@ -81,6 +81,8 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-12-01 | `Phase2KevinK2` (#25) | Kevin | PR opened | Merge after A1 and K1 (#24) |
 | 2026-12-01 | `Phase2KevinK3` | Kevin | checkout | K3: `scripts/e2e_check.py` (7 stages, `--flagged` for the demo) and `docs/demo-runbook.md`, README current status and architecture. Live v2 trades + a Spark local run (k=4, 192 windows, 3 flagged) on this VM; e2e PASS, HDFS SKIP. Built on K2 + R1 + S0 + S1 (S2 conflicts with S0 in the puller) |
 | 2026-12-01 | `Phase2KevinK3` (#26) | Kevin | PR opened | Merge last: after A1, R1 #18, S0 #20, S1 #21, K1 #24, K2 #25 |
+| 2026-12-01 | `Phase2KevinK4` | Kevin | checkout | K4: presentation outline (10 slides, 10:00, every member speaks, rubric map), word-for-word demo script with backups and screenshot list, 12-question Q&A. PowerPoint by Roshit. Built on `Phase2KevinK3` |
+| 2026-12-01 | `Phase2KevinK4` (#27) | Kevin | PR opened | Merge after K3 (#26) |
 | 2026-12-01 | `Phase2AlvinA1` (#28) | Alvin | PR opened | A1: MySQL `model_runs` table and `mysql-migrate` one-shot ready for Roshit's review |
 | 2026-12-02 | `Phase2AlvinA1` (#28) | Roshit | merged | A1 on `main`; `mysql-migrate` applied `03_model_runs.sql` on the demo VM's existing volume |
 | 2026-12-02 | `Phase2RoshitR1` (#18) | Roshit | review fixes | Merged A1; `spark-scorer` depends on `mysql-migrate`; flags replaced only within the scored period; `--min-trades 3`; abandoned runs closed; `traded_at` range pushed down. Acceptance re-run on the demo VM |

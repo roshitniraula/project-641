@@ -102,3 +102,18 @@ Append one entry per agent turn, newest at the bottom, then commit it together w
 - Files: `dashboard/views/model.py` (K1), `dashboard/views/health.py` (K2), `docs/demo-runbook.md` (K3), this report
 - Next: K4 (outline, demo script, Q&A); Roshit builds the PowerPoint.
 - Contract questions / blockers: A1 still has no PR.
+
+### 2026-12-01 09:51 CT · K4 · done (PR open; merges after K3)
+- Did: `Assignments/phase-02/deliverables/presentation-outline.md`: 10 slides in 10:00, with speaker, timing, clock and rubric row per slide, and a rubric coverage check. Every member speaks: Roshit 1/6/8, Alvin 3/5, Slava 4/9, Kevin 2/7. Slide 2 moved from Roshit to Kevin (dashboard stakeholder view, evens the load); the outline says it can be swapped back. `presentation-demo-script.md`: the 3-minute demo word for word, in 5 steps with exact clicks, a backup line and screenshot per step, `[…]` placeholders for the demo VM's T-15 run, and the backup screenshot list. `presentation-qa.md`: 12 questions with 2-line answers and owners, plus a hand-over rule.
+- Facts checked against sources: BRD numbers (R3 branch `Assignments/business-requirements.md`: $40k/$32k, ~$100k net, ~5 mo, 15/25/35% table, KPIs), feature names (`spark-jobs/common.py` `FEATURES`: 6 z-scored features, `MIN_ACTIVE_WINDOWS = 8`), parity (R1 report), model comparison and Hadoop reasons (README update 2026-11-29), consumer retry cap 60 s (S1 `STORE_RETRY_MAX_SECONDS`). Confirmed on the live stack that the drill-down's "What made this window unusual" chart renders with Spark's feature names.
+- Phase 1 question-storm notes: **not found.** Searched the repo, the Phase 1 Drive folder (the Links doc, diagram files) and the Phase 1 pitch deck artifact (it only returns "Slides"). The Q&A is built from the brief's examples, the BRD, the debrief and build experience; the file says so.
+- Deck (step 5, optional): skipped. Roshit is building the PowerPoint from the outline.
+- Verified:
+  - `grep -niE "fraud|manipulat|precision|recall|detect" Assignments/phase-02/deliverables/presentation-*.md` → only the framing reminders
+  - Outline timings sum to 10:00
+- Human check: Roshit, ask the team whether anyone has the Phase 1 question-storm notes; add the real questions to `presentation-qa.md`.
+- Human check: dry run on the demo VM with a timer, every presenter. Paste per-slide times here and fill the demo script's `[…]` values from the T-15 run.
+- Human check: record the narrated 3-minute capture of the demo script on the demo VM, and take screenshots 1–5.
+- Files: `Assignments/phase-02/deliverables/presentation-{outline,demo-script,qa}.md`, `STATUS.md`, this report
+- Next: dry run; merge `main` into the K branches as upstream PRs merge.
+- Contract questions / blockers: none for K4; A1 still has no PR.

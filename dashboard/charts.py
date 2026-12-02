@@ -142,3 +142,43 @@ def feature_percentiles(window: pd.Series, population: pd.DataFrame, features: l
                      tickvals=[0, 25, 50, 75, 100])
     fig.update_yaxes(gridcolor="rgba(0,0,0,0)")
     return _style(fig, height=max(200, 40 * len(d) + 50))
+
+
+SMALL_CLUSTER_SHARE = 0.05
+
+
+def elbow_curve(elbow: list[dict], chosen_k: int | None) -> go.Figure | None:
+    """K-means cost per k from one scoring run, with the chosen k marked."""
+    pts = [(int(p["k"]), float(p["cost"])) for p in (elbow or [])
+           if isinstance(p, dict) and p.get("k") is not None and p.get("cost") is not None]
+    if not pts:
+        return None
+    pts.sort()
+    ks, costs = zip(*pts)
+    fig = go.Figure(go.Scatter(x=ks, y=costs, mode="lines+markers", line=dict(color=BLUE, width=2),
+                               marker=dict(size=7, color=BLUE),
+                               hovertemplate="k = %{x}<br>cost %{y:,.1f}<extra></extra>"))
+    if chosen_k is not None and int(chosen_k) in ks:
+        c = costs[ks.index(int(chosen_k))]
+        fig.add_trace(go.Scatter(x=[int(chosen_k)], y=[c], mode="markers+text", text=[f"chosen k = {int(chosen_k)}"],
+                                 textposition="top right", marker=dict(size=14, color=CRITICAL, symbol="circle-open",
+                                                                       line=dict(width=3)),
+                                 hoverinfo="skip"))
+    fig.update_xaxes(title="k (number of clusters)", dtick=1)
+    fig.update_yaxes(title="Within-cluster cost")
+    return _style(fig)
+
+
+def cluster_shares(shares: list[float]) -> go.Figure | None:
+    """Share of scored windows in each cluster; small clusters drawn in a lighter tone."""
+    vals = [float(s) for s in (shares or []) if s is not None]
+    if not vals:
+        return None
+    ids = [f"Cluster {i}" for i in range(len(vals))]
+    small = [v < SMALL_CLUSTER_SHARE for v in vals]
+    fig = go.Figure(go.Bar(
+        x=ids, y=vals, marker_color=[BLUE_LIGHT if s else BLUE for s in small],
+        text=[f"{v:.1%}" + (" · small" if s else "") for v, s in zip(vals, small)], textposition="outside",
+        hovertemplate="%{x}: %{y:.1%} of windows<extra></extra>"))
+    fig.update_yaxes(title="Share of scored windows", tickformat=".0%", range=[0, max(vals) * 1.2])
+    return _style(fig)

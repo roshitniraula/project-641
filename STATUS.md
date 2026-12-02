@@ -75,6 +75,8 @@ Deadlines: **Phase 1, Wed Oct 28, 2026** (moved from Oct 14). **Phase 2, Wed Dec
 | 2026-11-30 | `Phase2SlavaS0` (#20) | Slava | PR opened | 10 tests pass; live backfill got 19 v2 trades with the same record format and `record_id`. Stack-level acceptance still to run on a VM that fits the stack |
 | 2026-11-30 | `Phase2SlavaS0` (#20) | Slava | verified | Stack acceptance passed: live v2 trades reach Cassandra (`max(traded_at)` 2026-11-30 23:50 UTC); 24 h backfill 1,206 trades, per-market Cassandra counts match |
 | 2026-11-30 | `Phase2AlvinA1` | Alvin | checkout | A1: MySQL `model_runs` (`sql/03_model_runs.sql`, CONTRACTS §5 verbatim) and the `mysql-migrate` one-shot that applies `sql/03+` to existing volumes on every `up`. Unblocks R1 (#18), K1, K2, then S3 |
+| 2026-12-01 | `Phase2KevinK1` | Kevin | checkout | K1: Model page (elbow, chosen k, cluster shares, run history) from `model_runs`, `run_id` on window details, "reviewer agreement rate" wording, seeded runs; seed now stores real JSON. Built on `Phase2AlvinA1` (A1 not on `main` yet); 11 tests pass |
+| 2026-12-01 | `Phase2KevinK1` (#24) | Kevin | PR opened | Merge after A1 (carries `Phase2AlvinA1` until then) |
 | 2026-12-01 | `Phase2AlvinA1` (#28) | Alvin | PR opened | A1: MySQL `model_runs` table and `mysql-migrate` one-shot ready for Roshit's review |
 | 2026-12-02 | `Phase2AlvinA1` (#28) | Roshit | merged | A1 on `main`; `mysql-migrate` applied `03_model_runs.sql` on the demo VM's existing volume |
 | 2026-12-02 | `Phase2RoshitR1` (#18) | Roshit | review fixes | Merged A1; `spark-scorer` depends on `mysql-migrate`; flags replaced only within the scored period; `--min-trades 3`; abandoned runs closed; `traded_at` range pushed down. Acceptance re-run on the demo VM |

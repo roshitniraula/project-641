@@ -40,6 +40,8 @@ class Settings:
     flagged_table: str = field(default_factory=lambda: _env("FLAGGED_TABLE", "flagged_windows"))
     markets_table: str = field(default_factory=lambda: _env("MARKETS_TABLE", "markets"))
     reviews_table: str = field(default_factory=lambda: _env("REVIEWS_TABLE", "dashboard_reviews"))
+    # One row per Spark scoring run (CONTRACTS §5), written by spark-jobs/.
+    model_runs_table: str = field(default_factory=lambda: _env("MODEL_RUNS_TABLE", "model_runs"))
 
     # --- Cassandra (raw trades, used only for the end-to-end trace) ---
     cassandra_host: str = field(default_factory=lambda: _env("CASSANDRA_HOST", "cassandra"))

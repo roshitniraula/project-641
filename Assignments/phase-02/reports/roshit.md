@@ -27,3 +27,28 @@ Append one entry per agent turn, newest at the bottom, then commit it together w
 - Human check: open the .docx in Word and confirm it is one page (the check used LibreOffice with Calibri-metric fonts).
 - Human check: the Phase 1 BRD's live copy was a Claude doc (artifact 8Q22VpBfi2vpT84cqtytpG); update or retire it so it doesn't contradict this final version.
 - Contract questions / blockers: none
+
+### 2026-12-02 01:32 CT · R3 · done
+- Did: applied the teammate review fixes to `Assignments/business-requirements.md`, regenerated the .docx and added a PDF copy:
+  - ROI: the net-saving row now names the per-scenario one-time cost behind the payback (`one-time $50k / $40k / $25k → payback`); the figures are unchanged.
+  - Done-when checks now match what the system does. R1: "writes a snapshot file (and trades if any); stopped markets are replaced". R6: "a run starts every 15 min and is recorded in `model_runs`" (a quiet run exits 2 and records nothing, so "succeeds" was false). R8 adds "survives a store outage and a reboot".
+  - Stakeholders: "Validation page" (was "Review"). Compliance owners set the flag threshold and trade floor in `.env` (`SCORE_THRESHOLD` 2.0, `SCORE_MIN_TRADES` 3).
+  - Limits: windows with fewer than 3 trades are scored but not flagged (`--min-trades 3`).
+  - Cut to stay on one page:
+    - §2 drops ", polled every 30 s," (R1 and the stakeholder table still say it).
+    - "saving about $100k a year net" is now "netting about $100k a year".
+    - R8 is shorter than the suggested "a store outage doesn't crash the consumer, and the stack comes back after a reboot".
+  - Generator changes:
+    - Table column widths are now chosen to minimise wrapped lines. Sharing width by longest cell had pushed every "must" cell onto two lines once R8 grew.
+    - Headings have 3 pt before them (was 5); tables have a 2 pt gap after them (was 4).
+    - Font sizes and margins are unchanged.
+- Verified: `docker run --rm --memory 1g --user 1000:1000 -e HOME=/tmp -v "$PWD":/app -w /app --entrypoint sh polymarket-python:dev -c "pip install --user -q python-docx && python Assignments/phase-02/deliverables/business-requirements-final.py"` → `wrote Assignments/phase-02/deliverables/business-requirements-final.docx`
+- Verified: `docker run --rm --memory 1g --user 1000:1000 -e HOME=/tmp -v "$PWD/Assignments/phase-02/deliverables":/w -w /w --entrypoint sh brd-libreoffice:tmp -c "soffice -env:UserInstallation=file:///tmp/lo --headless --convert-to pdf --outdir /w business-requirements-final.docx >/dev/null 2>&1; pdfinfo business-requirements-final.pdf | grep Pages"` → `Pages: 1`
+  - The last text line ends at 708 pt; the bottom margin is at 720 pt.
+  - I checked the rendered page image.
+  - Without `-env:UserInstallation`, soffice stops with "User installation could not be completed".
+- Verified: `wc -w Assignments/business-requirements.md` → `673` (was 635)
+- Files: Assignments/business-requirements.md, Assignments/phase-02/deliverables/business-requirements-final.{py,docx,pdf}, Assignments/phase-02/reports/roshit.md
+- Next: push `Phase2RoshitR3` and update its PR. The BRD names `SCORE_THRESHOLD` and `SCORE_MIN_TRADES`, which the scheduler change adds today, so merge after that change.
+- Human check: open the .docx in Word and confirm it is one page. The PDF comes from LibreOffice, which has no Consolas, so its code text is set in DejaVu Serif.
+- Contract questions / blockers: none

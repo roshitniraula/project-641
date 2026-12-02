@@ -105,25 +105,98 @@ def add_table(doc, rows):
             add_inline(p, text, 9, bold=(r == 0))
             if r == 0:
                 shade(cell, "DCE6F2")
-    gap = doc.add_paragraph()  # a 4 pt gap after the table (exact height, not the 11 pt mark)
+    gap = doc.add_paragraph()  # a 2 pt gap after the table (exact height, not the 11 pt mark)
     tight(gap, 0, 0)
     gap.paragraph_format.line_spacing_rule = WD_LINE_SPACING.EXACTLY
-    gap.paragraph_format.line_spacing = Pt(4)
+    gap.paragraph_format.line_spacing = Pt(2)
     return table
 
 
-def column_widths(rows, total=6.5):
-    """Share the 6.5" text width: each column gets at least its longest word (9 pt), and the rest
-    goes by its longest cell, so short columns never break a word and long ones wrap least."""
-    def plain(text):
-        return INLINE.sub(lambda m: m.group(1) or m.group(2) or m.group(3), text)
-    cols = range(len(rows[0]))
-    floor = [max(len(w) for row in rows for w in plain(row[c]).split() or [""]) * 0.075 + 0.2 for c in cols]
-    weight = [max(len(plain(row[c])) for row in rows) for c in cols]
-    spare = total - sum(floor)
-    extra = [spare * max(w - f / 0.075, 0) / max(sum(max(x - y / 0.075, 0) for x, y in zip(weight, floor)), 1)
-             for w, f in zip(weight, floor)]
-    return [Inches(f + e) for f, e in zip(floor, extra)]
+TEXT_IN, CODE_IN, BOLD = 0.054, 0.061, 1.05  # average character width (in): 9 pt Calibri, 8 pt Consolas
+CELL_PAD = 0.2  # the 0.075" cell margin on each side, plus a little slack
+
+
+def word_widths(text, bold=False):
+    """Estimated width in inches of each word of a cell, from average character widths."""
+    chars = []
+
+    def add(s, width, b):
+        chars.extend((ch, width * (BOLD if b else 1)) for ch in s)
+
+    def walk(s, b):
+        pos = 0
+        for m in INLINE.finditer(s):
+            add(s[pos:m.start()], TEXT_IN, b)
+            if m.group(1) is not None:
+                walk(m.group(1), True)
+            else:
+                add(m.group(2) if m.group(2) is not None else m.group(3),
+                    CODE_IN if m.group(2) is not None else TEXT_IN, b)
+            pos = m.end()
+        add(s[pos:], TEXT_IN, b)
+
+    walk(text, bold)
+    words, cur = [], 0.0
+    for ch, width in chars + [(" ", 0)]:
+        if ch == " ":
+            if cur:
+                words.append(cur)
+            cur = 0.0
+        else:
+            cur += width
+    return words
+
+
+def wrap(words, inner):
+    """(lines, widest line) when the words are wrapped greedily into `inner` inches."""
+    lines, used, widest = 1, 0.0, 0.0
+    for w in words:
+        if used and used + TEXT_IN + w > inner:
+            lines, widest, used = lines + 1, max(widest, used), w
+        else:
+            used += (TEXT_IN if used else 0) + w
+    return lines, max(widest, used)
+
+
+def column_widths(rows, total=6.5, step=0.05):
+    """Split the 6.5" text width so the table is as short as possible. Each column gets at least
+    its longest word; every way of sharing the rest in 0.05" steps is tried, and the one with the
+    fewest table lines wins (estimated from average character widths, then again with characters
+    8% wider as a safety margin). Ties go to the most room in the fullest one-line cells.
+    (Sharing by longest cell let one long cell squeeze every other column into two lines.)"""
+    cells = [[word_widths(text, bold=(r == 0)) for text in row] for r, row in enumerate(rows)]
+    ncol = len(rows[0])
+    floor = [max(max(ws or [0]) for ws in col) + CELL_PAD for col in zip(*cells)]
+    units = max(int((total - sum(floor)) / step), 0)
+
+    def fit(c, u):  # per row: (lines, lines with wider characters, fullness if one line)
+        inner = floor[c] + u * step - CELL_PAD
+        out = []
+        for row in cells:
+            lines, widest = wrap(row[c], inner)
+            out.append((lines, wrap([w * 1.08 for w in row[c]], inner)[0], widest / inner if lines == 1 else 0))
+        return out
+
+    table = [[fit(c, u) for u in range(units + 1)] for c in range(ncol)]
+
+    def splits(n, left):
+        if n == 1:
+            yield (left,)
+            return
+        for u in range(left + 1):
+            for rest in splits(n - 1, left - u):
+                yield (u,) + rest
+
+    def score(split):
+        by_row = list(zip(*(table[c][u] for c, u in enumerate(split))))
+        return (sum(max(f[0] for f in row) for row in by_row),
+                sum(max(f[1] for f in row) for row in by_row),
+                sorted((f[2] for row in by_row for f in row), reverse=True))
+
+    best = min(splits(ncol, units), key=score)
+    widths = [floor[c] + u * step for c, u in enumerate(best)]
+    widths[-1] += total - sum(widths)
+    return [Inches(w) for w in widths]
 
 
 def split_row(line):
@@ -154,7 +227,7 @@ def build(src=SRC, out=OUT):
             i += 1
         elif line.startswith("## "):
             p = doc.add_paragraph()
-            tight(p, 5, 1)
+            tight(p, 3, 1)
             r = p.add_run(line[3:])
             r.bold, r.font.size, r.font.color.rgb = True, Pt(12), RGBColor(0x1F, 0x3A, 0x5F)
             i += 1

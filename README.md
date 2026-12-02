@@ -145,14 +145,14 @@ Current cross-component contracts are intentionally minimal. Schema owners shoul
 
 These apply to everyone, teammates and AI agents alike.
 
-1. **One branch per ticket item**, named `<area>/<short-description>` (e.g. `spark/feature-engineering`, `dashboard/flagged-table-view`). Branch from the latest `main`. Don't stack unrelated changes on one branch.
+1. **One branch per ticket item**, named `<area>/<short-description>` (e.g. `spark/feature-engineering`, `dashboard/flagged-table-view`). Branch from the latest `main`. Don't stack unrelated changes on one branch. **Phase 2 exception:** task branches are named `Phase2<Name><Task>` (e.g. `Phase2AlvinA1`) and start from `17NovPhase2Reqs`; see [`Assignments/phase-02/README.md`](Assignments/phase-02/README.md#branches-and-prs).
 2. **Log in [`STATUS.md`](STATUS.md)** at each of these moments. Append a row to its Log table:
    - when you check out a new branch
    - when you open its PR
    - when it merges
 
    Record any design decision in its Decisions table at the same time.
-3. **Roshit reviews every PR before it merges into `main`.** Don't merge your own PR; ask Roshit for review.
+3. **Roshit reviews every PR before it merges into `main`.** Don't merge your own PR; ask Roshit for review. Roshit's own PRs need an approval from any one teammate.
 4. **No AI attribution** lines (e.g. "Co-Authored-By: …", "Generated with …") in commit messages or PR descriptions.
 
 ## Git workflow

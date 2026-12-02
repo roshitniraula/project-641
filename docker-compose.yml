@@ -27,6 +27,7 @@ x-python: &python
     DATA_DIR: data
     KAFKA_CONSUMER_GROUP: ${KAFKA_CONSUMER_GROUP:-polymarket-sink}
     STORE_RETRY_MAX_SECONDS: ${STORE_RETRY_MAX_SECONDS:-60}
+    PULLER_MARKETS: ${PULLER_MARKETS:-10}
 
 # Spark services (spark-scorer, and the scheduler in S3) share this. YAML merges are shallow, so
 # the environment repeats every x-python variable; services using it add no environment: of
@@ -179,9 +180,7 @@ services:
       - -c
       - |
         [ -f data/metadata/markets.json ] || python scripts/pull_polymarket.py discover --limit $${PULLER_MARKETS} --outdir data || exit 1
-        exec python scripts/pull_polymarket.py collect --interval 30 --outdir data
-    environment:
-      PULLER_MARKETS: ${PULLER_MARKETS:-10}
+        exec python scripts/pull_polymarket.py collect --interval 30 --outdir data --target-active $${PULLER_MARKETS}
     restart: unless-stopped
 
   # Publishes completed puller files to Kafka.

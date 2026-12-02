@@ -58,3 +58,47 @@ Append one entry per agent turn, newest at the bottom, then commit it together w
 - Next: K3 (`scripts/e2e_check.py`, `docs/demo-runbook.md` built around a fresh trade), then K4.
 - Contract questions / blockers: A1 still has no PR (blocks K1/K2 PRs); S0 #20 must merge for fresh trades on the demo VM.
 - Human check: confirm in the team chat that Roshit's VM shows new `trades_*.jsonl` files from today before the Dec 1 dry run.
+
+### 2026-12-01 09:16 CT · K3 · in progress (acceptance passes in local mode; PR waits for A1, R1, S0, S1)
+- Did: `scripts/e2e_check.py` traces one real trade through 7 stages (file, kafka, cassandra, mysql markets + rules_text, model run, flags, hdfs) with PASS/FAIL/SKIP and evidence; exit 0 when nothing FAILs. Flags `--market-id`, `--record-id`, plus `--flagged` (a trade inside the top flagged window of the latest succeeded run's period, for the demo). Reuses the dashboard's settings and probes; no new dependencies. `docs/demo-runbook.md`: prerequisites, T-60 table with Dec 1 timings, the 3-minute live path with clicks and lines, fallbacks (Spark failure, exit 75/2, Polymarket down, consumer, YARN stretch, VM dies), shutdown without `-v`. Root `README.md`: architecture block (file stage, 3 topics, Spark local default with YARN opt-in, scheduler) and a Phase 2 "Current status".
+- Fresh data: the demo now traces **live trades**. Restarted the puller on S0's code (410 gone), ran `backfill --hours 24` → `892 trades`; Cassandra `max(traded_at)` = `2026-12-01 15:03:26 UTC`; live cycle files keep arriving (`trades_438f1a98…_000022.jsonl`, traded 15:06 UTC).
+- Branch base: `Phase2KevinK3` = `Phase2KevinK2` + `origin/Phase2RoshitR1` + `origin/Phase2SlavaS0` + `origin/Phase2SlavaS1`. Conflicts were all "both sides added" in `docker-compose.yml`, `.env.example`, `STATUS.md` and `reports/slava.md`; kept both (S1's `KAFKA_CONSUMER_GROUP`/`STORE_RETRY_MAX_SECONDS` in `x-python`, report entries and Log rows in time order); `docker compose config -q` passes. **Not merged:** `origin/Phase2SlavaS2` conflicts with S0 inside `scripts/pull_polymarket.py` (Slava's code), so I aborted it per README "Branches and PRs". Only 2–3 tracked markets trade until S0+S2 are reconciled.
+- Checked for teammate updates (`git fetch --all`): no new pushes from Alvin or Slava since 2026-11-30 21:43 CT; no PR merged since #17. A1 still has no PR.
+- Verified:
+  - `docker compose up -d` … `docker compose ps -a` → cassandra, kafka, mysql healthy; puller, loader, consumer, dashboard Up; mysql-migrate, kafka-init, cassandra-init Exited (0)
+  - `docker compose --profile jobs build spark-scorer` → `Image polymarket-spark:dev Built`
+  - `SPARK_MASTER='local[2]' MODEL_DIR=file:///app/data/models FEATURES_DIR=file:///app/data/features docker compose run --rm spark-scorer` → `run 8d528c93-f048-4d9e-962c-6d5c545370a6 succeeded: engine=spark-local k=4 windows=192 flagged=3` (3 m 12 s; elbow k=2 822.9 … k=8 162.0). No `scheduler` service exists yet (S3), so the brief's stop/start scheduler part was skipped.
+  - `docker compose run --rm --no-deps --entrypoint python dashboard scripts/e2e_check.py` → 7 lines, `RESULT: PASS (6 pass, 0 fail, 1 skip)`, exit 0 (HDFS SKIP: no hadoop profile); traced trade 15:06 UTC today
+  - `… e2e_check.py --flagged` → market 561229 window 04:15–04:30 UTC `FLAGGED, score 9.33`, `RESULT: PASS`, exit 0
+  - `… pytest -q -p no:cacheprovider` (dashboard) → `26 passed`
+  - Runbook walk-through (headless AppTest on the live data): Pipeline health stages 0–4 🟢, 5/6 ⚪; Flagged windows top row JD Vance 04:15 score 9.33 → drill-down → "Fetch raw trades from Cassandra" → `2 raw trade(s)`, "Spark counted 2 … Cassandra returned 2 ✔ they match"; Model page Status 🟢 succeeded, spark-local, k=4, 3 flagged. Real flags carry `run_id` 8d528c93… in `features`.
+  - Removed the `dev-` seed rows (`seed_dev_data.py --remove` → `removed dev- sample rows`) so the dashboard shows only real data.
+- Runbook gaps found and fixed while walking it: added the 24 h backfill step (few markets trade until S2), `--flagged` so nobody hunts for a record id on stage, the "Last 24 hours" sidebar setting, and a line for the 2-trade top flag (documented 1–2-trade limitation).
+- Human check: walk the runbook's 3-minute path in a browser on Roshit's VM (aarch64) during the dry run, with a timer, and re-time T-60 there (the Spark image build and run will differ from this x86_64 VM).
+- Human check: Slava to reconcile S2 with S0 in `scripts/pull_polymarket.py` (they conflict) so the demo tracks markets that still trade.
+- Files: `scripts/e2e_check.py`, `docs/demo-runbook.md`, `README.md`, `STATUS.md`, this report
+- Next: K4 (presentation outline, demo script, Q&A); open K1/K2/K3 PRs as their preconditions merge.
+- Contract questions / blockers: A1 (no PR), R1 #18, S0 #20, S1 #21 unmerged; K3's PR can't be clean against `main` until they merge.
+
+### 2026-12-01 09:21 CT · K1, K2, K3 · PRs opened (not to be merged yet)
+- Did: opened #24 (K1), #25 (K2) and #26 (K3) into `main` with the brief's titles. Each body says what must merge first. Agreed merge order: A1 → R1 #18, S0 #20, S1 #21 → K1 #24 → K2 #25 → K3 #26. Nothing merged by me. Added a "PR opened" row per branch in `STATUS.md` and carried the rows up the stack (K1 → K2 → K3 merges).
+- Verified: `gh pr create …` → https://github.com/roshitniraula/project-641/pull/24, /25, /26; `git fetch --all` beforehand → `main` still at b45310c (#17), no new teammate pushes.
+- Files: `STATUS.md`, this report
+- Next: after each upstream merge, `git merge origin/main` into the open K branches so their diffs shrink to dashboard-only; K4.
+- Contract questions / blockers: A1 still has no PR; Alvin needs to open it so the chain can start.
+
+### 2026-12-01 09:38 CT · K1, K2, K3 · browser check and timed walk-through (this VM; demo-VM dry run still to do)
+- Did: opened the Model and Pipeline health pages in a real browser (Playwright Chromium 1.49, 1440×900, against the live stack) and walked the runbook's 3-minute path with a timer, screenshots and a video. Pages look right: Model shows 🟢 succeeded / spark-local / k=4 (source: elbow) / 3 of 192, the elbow chart marks "chosen k = 4" where the curve bends, cluster shares mark "1.0% · small" with its caption, run history lists run 8d528c93; health shows stages 0–4 🟢 and 5 HDFS / 6 YARN ⚪ Not running; drill-down shows the rules text and "Spark counted 2 … Cassandra returned 2 ✔".
+- Fixed what the browser showed:
+  - K1 (`views/model.py`): the KPI captions ("27 min ago", app id, "source: elbow", "of 192 scored") had ↑ arrows that read as increases → `delta_arrow="off"`.
+  - K2 (`views/health.py`): the stage table showed literal backticks (cells don't render Markdown) → stripped for display.
+  - K3 (`docs/demo-runbook.md`): the Spark row is 🟢 only while the last success is under 30 min old, and there's no scheduler yet (S3), so a T-60 scoring run would be 🔴 on stage → score at **T-15**. Added the measured timings and "open every page once before going on stage".
+  - Merged K1 → K2 → K3 (clean).
+- Dry-run timings (machine time on this VM, no talking): Pipeline health 14.1 s first render · Flagged windows → Open drill-down 22.2 s · Fetch raw trades + rules text 3.5 s · Model page 9.8 s · browser path 49.6 s total · `e2e_check.py --flagged` 7.3 s wall, `RESULT: PASS (6 pass, 0 fail, 1 skip)`. That leaves about 2 min of the 3-minute slot for talking.
+- Verified: dashboard `pytest` → `26 passed` (K2/K3), `11 passed` (K1); `curl -fs http://localhost:8501/` → `UP`.
+- Backup material (not committed; `data/`-style local files): `~/demo-backup-2026-12-01/` holds `1-pipeline-health.png`, `2-flagged-windows.png`, `3-market-drilldown.png`, `4-model.png`, `health-tall.png`, `model-tall.png`, `e2e_flagged.txt` and `demo-path-walkthrough.webm` (50 s, silent, automated clicks).
+- Human check: the dry run on **Roshit's VM** (aarch64, S0 needed for fresh trades) with all presenters and a timer; paste the per-section times here. I can't reach that VM from here.
+- Human check: the recording above is an automated walk on this VM, so record the real 3-minute narrated capture on the demo VM at the dry run.
+- Files: `dashboard/views/model.py` (K1), `dashboard/views/health.py` (K2), `docs/demo-runbook.md` (K3), this report
+- Next: K4 (outline, demo script, Q&A); Roshit builds the PowerPoint.
+- Contract questions / blockers: A1 still has no PR.

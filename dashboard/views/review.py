@@ -2,7 +2,7 @@
 
 Two questions the write-up has to answer:
   1. Spot-check: of the flagged windows we looked at, how many tell a real story?
-  2. Recall sanity check: does the model catch a market with a *known* news-driven swing?
+  2. Known-event check: does the model catch a market with a *known* news-driven swing?
 """
 
 from datetime import datetime, time, timedelta, timezone
@@ -18,7 +18,7 @@ st.title("Validation")
 all_flags = state.flagged(None, None)  # validation always looks at everything, not the sidebar filters
 reviews = state.reviews()
 
-# --- 1. Spot-check precision ----------------------------------------------------
+# --- 1. Spot-check reviewer agreement rate ----------------------------------------------------
 st.subheader("1 · Spot-check results")
 if reviews.empty:
     st.info("No reviews yet. Open a window in **Market drill-down** and use the *Review this window* form.")
@@ -33,11 +33,11 @@ else:
     c[0].metric("Windows reviewed", n)
     c[1].metric("Plausible", plausible)
     c[2].metric("False positives", fp)
-    c[3].metric("Spot-check precision", f"{plausible / decided:.0%}" if decided else "—",
+    c[3].metric("Reviewer agreement rate", f"{plausible / decided:.0%}" if decided else "—",
                 help="plausible ÷ (plausible + false positive). 'Unsure' is excluded.")
     if n < 10:
         st.caption(f"Only {n} reviewed so far. Aim for at least 10–20 spread across score levels "
-                   "so the precision figure means something.")
+                   "so the reviewer agreement rate means something.")
 
     merged[["news_link", "note", "reviewer"]] = merged[["news_link", "note", "reviewer"]].fillna("")
     st.dataframe(
@@ -61,7 +61,7 @@ else:
         f"- Windows reviewed: **{n}**",
         f"- Plausible (real news/market story): **{plausible}**",
         f"- False positives: **{fp}**",
-        f"- Spot-check precision: **{plausible / decided:.0%}**" if decided else "- Spot-check precision: n/a",
+        f"- Reviewer agreement rate: **{plausible / decided:.0%}**" if decided else "- Reviewer agreement rate: n/a",
         "", "| Market | Window (UTC) | Score | Verdict | Evidence |", "|---|---|---|---|---|",
     ]
     for _, r in merged.sort_values("anomaly_score", ascending=False).iterrows():

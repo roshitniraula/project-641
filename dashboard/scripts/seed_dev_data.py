@@ -13,6 +13,12 @@ ones it can't fill.
 
 One market ("dev-debate") has a planted news-driven spike, so the Validation
 page's known-event check has something to catch.
+
+It also seeds 3 `model_runs` rows (run_id 'dev-…', 36 characters) for the Model
+page: 2 succeeded (spark-local, spark-yarn) and 1 failed. On MySQL the table is
+owned by the mysql-migrate job (sql/03_model_runs.sql, with CHECK constraints),
+so if it's missing the runs are skipped with a warning. On SQLite it is created
+here with the CONTRACTS §5 columns.
 """
 
 from __future__ import annotations
@@ -21,6 +27,7 @@ import argparse
 import json
 import random
 import sys
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -76,6 +83,71 @@ flagged_t = sa.Table(
     sa.Column("flagged_at", sa.DateTime),
 )
 
+# CONTRACTS §5. Created only on SQLite; on MySQL, mysql-migrate owns it.
+model_runs_t = sa.Table(
+    settings.model_runs_table, sa.MetaData(),
+    sa.Column("run_id", sa.String(36), primary_key=True),
+    sa.Column("started_at", sa.DateTime, nullable=False),
+    sa.Column("finished_at", sa.DateTime),
+    sa.Column("status", sa.String(16), nullable=False),
+    sa.Column("engine", sa.String(16), nullable=False),
+    sa.Column("spark_app_id", sa.String(64)),
+    sa.Column("window_minutes", sa.Integer, nullable=False),
+    sa.Column("hours_scored", sa.Float, nullable=False),
+    sa.Column("period_start", sa.DateTime),
+    sa.Column("period_end", sa.DateTime),
+    sa.Column("k", sa.Integer),
+    sa.Column("k_source", sa.String(8)),
+    sa.Column("elbow", sa.JSON),
+    sa.Column("cluster_shares", sa.JSON),
+    sa.Column("threshold", sa.Float, nullable=False),
+    sa.Column("markets_scored", sa.Integer),
+    sa.Column("windows_scored", sa.Integer),
+    sa.Column("windows_flagged", sa.Integer),
+    sa.Column("model_path", sa.String(255)),
+    sa.Column("features_path", sa.String(255)),
+    sa.Column("error", sa.Text),
+)
+
+
+def dev_run_id(rng: random.Random) -> str:
+    """'dev-' + 32 hex chars = 36 characters, the width of run_id CHAR(36)."""
+    return "dev-" + uuid.UUID(int=rng.getrandbits(128)).hex
+
+
+def make_runs(now: datetime, rng: random.Random) -> list[dict]:
+    def elbow(costs):
+        return [{"k": k, "cost": c} for k, c in zip(range(2, 2 + len(costs)), costs)]
+
+    t1 = now - timedelta(minutes=12)   # newest: local mode, succeeded
+    t2 = now - timedelta(hours=2)      # failed
+    t3 = now - timedelta(hours=6)      # YARN, succeeded
+    base = {"window_minutes": 15, "hours_scored": 24.0, "threshold": 3.0, "k_source": "elbow"}
+    return [
+        {**base, "run_id": dev_run_id(rng), "started_at": t1, "finished_at": t1 + timedelta(seconds=94),
+         "status": "succeeded", "engine": "spark-local", "spark_app_id": "local-1764600000000",
+         "period_start": t1 - timedelta(hours=24), "period_end": t1, "k": 4,
+         "elbow": elbow([5210.4, 3120.8, 1985.2, 1730.5, 1622.9, 1571.3, 1540.0]),
+         "cluster_shares": [0.58, 0.27, 0.12, 0.03], "markets_scored": 6, "windows_scored": 576,
+         "windows_flagged": 23, "model_path": "file:///app/data/models/dev-local",
+         "features_path": "file:///app/data/features/dev-local", "error": None},
+        {**base, "run_id": dev_run_id(rng), "started_at": t2, "finished_at": t2 + timedelta(seconds=31),
+         "status": "failed", "engine": "spark-local", "spark_app_id": "local-1764592800000",
+         "period_start": t2 - timedelta(hours=24), "period_end": t2, "k": 4,
+         "elbow": elbow([5388.0, 3260.1, 2047.9, 1791.4, 1680.2, 1622.5, 1590.8]),
+         "cluster_shares": None, "markets_scored": 6, "windows_scored": None,
+         "windows_flagged": None, "model_path": None, "features_path": None,
+         "error": "Writing flagged_windows failed: Communications link failure (MySQL restarting); "
+                  "the next scheduled run retries"},
+        {**base, "run_id": dev_run_id(rng), "started_at": t3, "finished_at": t3 + timedelta(seconds=212),
+         "status": "succeeded", "engine": "spark-yarn", "spark_app_id": "application_1764570000000_0003",
+         "period_start": t3 - timedelta(hours=24), "period_end": t3, "k": 5,
+         "elbow": elbow([6034.1, 3902.7, 2511.6, 1804.3, 1690.2, 1633.8, 1601.5]),
+         "cluster_shares": [0.44, 0.31, 0.16, 0.06, 0.03], "markets_scored": 6, "windows_scored": 576,
+         "windows_flagged": 19, "model_path": "hdfs:///polymarket/models/dev-yarn",
+         "features_path": "hdfs:///polymarket/features/dev-yarn", "error": None},
+    ]
+
 
 def make_windows(now: datetime, rng: random.Random) -> list[dict]:
     rows = []
@@ -107,8 +179,20 @@ def _window(mid, start, score, rng, now, spike=False, whale=False):
     return {
         "market_id": mid, "window_start": start, "window_end": start + timedelta(minutes=15),
         "anomaly_score": round(score, 3), "cluster_id": rng.randint(0, 4), **feats,
-        "features": json.dumps(feats), "flagged_at": min(now, start + timedelta(minutes=rng.randint(20, 90))),
+        "features": dict(feats), "flagged_at": min(now, start + timedelta(minutes=rng.randint(20, 90))),
     }
+
+
+def _json_ready(table: sa.Table, row: dict) -> dict:
+    """Dicts/lists go to JSON columns as-is (SQLAlchemy serialises them once, so MySQL
+    stores real JSON). Passing a json.dumps() string there would store a quoted
+    string. Text columns get the serialised form."""
+    out = {}
+    for k, v in row.items():
+        if isinstance(v, (dict, list)) and not isinstance(table.c[k].type, sa.JSON):
+            v = json.dumps(v)
+        out[k] = v
+    return out
 
 
 def main() -> None:
@@ -122,6 +206,12 @@ def main() -> None:
     existing = set(insp.get_table_names())
     created = [t.name for t in metadata.sorted_tables if t.name not in existing]
     metadata.create_all(engine, checkfirst=True)
+    is_sqlite = engine.dialect.name == "sqlite"
+    has_runs = settings.model_runs_table in existing
+    if not has_runs and is_sqlite and not args.remove:
+        model_runs_t.create(engine)
+        created.append(model_runs_t.name)
+        has_runs = True
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     rng = random.Random(args.seed)
@@ -131,12 +221,18 @@ def main() -> None:
                     "condition_id": f"{m}-condition", "asset_id": f"{m}-asset"}
                    for m, q, c, o, d in MARKETS]
     window_rows = make_windows(now, rng)
+    run_rows = make_runs(now, rng)
+    # Tag a few windows with the first succeeded run, as the Spark job does (CONTRACTS §5).
+    for r in window_rows[:: max(1, len(window_rows) // 6)]:
+        r["features"]["run_id"] = run_rows[0]["run_id"]
 
     with engine.begin() as conn:
         conn.execute(sa.delete(flagged_t).where(flagged_t.c.market_id.like("dev-%")))
         conn.execute(sa.delete(markets_t).where(markets_t.c.market_id.like("dev-%")))
+        if has_runs:
+            conn.execute(sa.delete(model_runs_t).where(model_runs_t.c.run_id.like("dev-%")))
         if args.remove:
-            print("removed dev- sample rows")
+            print("removed dev- sample rows" + ("" if has_runs else f" (no `{settings.model_runs_table}` table)"))
             return
         for table, rows in ((markets_t, market_rows), (flagged_t, window_rows)):
             real = {c["name"] for c in sa.inspect(conn).get_columns(table.name)}
@@ -158,12 +254,20 @@ def main() -> None:
                 print(f"note: `{table.name}` has no column(s) for {skipped}; leaving them out")
             rows = [{rename[k]: v for k, v in r.items() if k in rename} for r in rows]
             live = sa.Table(table.name, sa.MetaData(), autoload_with=conn)  # the real columns, whatever they are named
-            conn.execute(sa.insert(live), rows)
+            conn.execute(sa.insert(live), [_json_ready(live, r) for r in rows])
+        if has_runs:
+            live = sa.Table(settings.model_runs_table, sa.MetaData(), autoload_with=conn)
+            conn.execute(sa.insert(live), [_json_ready(live, r) for r in run_rows])
 
     print(f"database: {settings.database_label}")
     if created:
         print(f"created tables: {created}")
     print(f"inserted {len(market_rows)} markets and {len(window_rows)} flagged windows (market_id 'dev-*').")
+    if has_runs:
+        print(f"inserted {len(run_rows)} model runs (run_id 'dev-*').")
+    else:
+        print(f"warning: no `{settings.model_runs_table}` table; skipped the model runs. It is created by the "
+              "mysql-migrate job (sql/03_model_runs.sql): run `docker compose up -d mysql-migrate`.")
 
 
 if __name__ == "__main__":

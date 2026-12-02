@@ -31,6 +31,11 @@ def flagged(since: datetime | None, min_score: float | None, market_id: str | No
                             market_id=market_id, limit=settings.max_rows)
 
 
+@st.cache_data(ttl=settings.cache_ttl_seconds, show_spinner="Loading scoring runs…")
+def model_runs() -> pd.DataFrame:
+    return db.fetch_model_runs(engine(), settings)
+
+
 @st.cache_data(ttl=settings.cache_ttl_seconds, show_spinner=False)
 def market(market_id: str) -> dict | None:
     return db.fetch_market(engine(), schema(), market_id)

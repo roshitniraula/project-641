@@ -7,8 +7,9 @@ raw trades in Cassandra and check Kafka, which is how we do the end-to-end trace
 | Page | What it's for | Build-plan task |
 |---|---|---|
 | **Flagged windows** | KPI row, table sorted by anomaly score, timeline, most-flagged markets, CSV export | 2, 3 |
-| **Market drill-down** | Market metadata + rules text, score history, *why* a window was unusual (feature percentiles), raw-trade trace from Cassandra, review form | 4, 5 |
-| **Validation** | Spot-check precision from your reviews, "did we catch a known news event?" check, Markdown export for the write-up | 5 |
+| **Model** | Spark K-means scoring runs from `model_runs`: latest run status, engine and k, elbow curve, cluster shares, run history | Phase 2 K1 |
+| **Market drill-down** | Market metadata + rules text, score history, *why* a window was unusual (feature percentiles), raw-trade trace from Cassandra, the `run_id` that flagged each window, review form | 4, 5 |
+| **Validation** | Reviewer agreement rate from your reviews, "did we catch a known news event?" check, Markdown export for the write-up | 5 |
 | **Pipeline health** | Kafka / Cassandra / MySQL status, table row counts, and which real column the dashboard mapped to each field | 4 |
 
 ```
@@ -80,6 +81,7 @@ Tests (SQLite in memory, no containers needed): `python -m pytest -q`
 | `MYSQL_USER` / `MYSQL_PASSWORD` / `MYSQL_DATABASE` | `app` / `apppass` / `polymarket` | same `.env` as the team compose file |
 | `DATABASE_URL` | – | full SQLAlchemy URL override (e.g. `sqlite:///dev.db`) |
 | `FLAGGED_TABLE` / `MARKETS_TABLE` | `flagged_windows` / `markets` | if Person 2 names them differently |
+| `MODEL_RUNS_TABLE` | `model_runs` | Spark scoring runs, read by the Model page (CONTRACTS §5) |
 | `REVIEWS_TABLE` | `dashboard_reviews` | created automatically by the dashboard |
 | `CASSANDRA_HOST` / `CASSANDRA_KEYSPACE` / `CASSANDRA_TABLE` | `cassandra` / `polymarket` / `trades_by_market` | for the trace |
 | `KAFKA_BOOTSTRAP` / `KAFKA_TOPIC` | `kafka:29092` / `polymarket-trades` | the team names `KAFKA_BOOTSTRAP_SERVERS` / `KAFKA_TOPIC_TRADES` (`.env.example`, `docker-compose.yml`) also work |

@@ -40,6 +40,8 @@ class Settings:
     flagged_table: str = field(default_factory=lambda: _env("FLAGGED_TABLE", "flagged_windows"))
     markets_table: str = field(default_factory=lambda: _env("MARKETS_TABLE", "markets"))
     reviews_table: str = field(default_factory=lambda: _env("REVIEWS_TABLE", "dashboard_reviews"))
+    # One row per Spark scoring run (CONTRACTS §5), written by spark-jobs/.
+    model_runs_table: str = field(default_factory=lambda: _env("MODEL_RUNS_TABLE", "model_runs"))
 
     # --- Cassandra (raw trades, used only for the end-to-end trace) ---
     cassandra_host: str = field(default_factory=lambda: _env("CASSANDRA_HOST", "cassandra"))
@@ -53,6 +55,21 @@ class Settings:
         ("KAFKA_BOOTSTRAP", "KAFKA_BOOTSTRAP_SERVERS"), "kafka:29092"))
     kafka_topic: str = field(default_factory=lambda: _env_any(
         ("KAFKA_TOPIC", "KAFKA_TOPIC_TRADES"), "polymarket-trades"))
+
+    # The 3 topics the consumer reads (CONTRACTS), for the consumer-lag probe.
+    kafka_topics: tuple[str, ...] = field(default_factory=lambda: (
+        _env_any(("KAFKA_TOPIC", "KAFKA_TOPIC_TRADES"), "polymarket-trades"),
+        _env("KAFKA_TOPIC_SNAPSHOTS", "polymarket-snapshots"),
+        _env("KAFKA_TOPIC_MARKETS", "polymarket-markets"),
+    ))
+    kafka_consumer_group: str = field(default_factory=lambda: _env("KAFKA_CONSUMER_GROUP", "polymarket-sink"))
+
+    # --- Hadoop (opt-in `hadoop` Compose profile); absent on the default 7 GB stack ---
+    webhdfs_url: str = field(default_factory=lambda: _env("WEBHDFS_URL", "http://namenode:9870"))
+    yarn_rm_url: str = field(default_factory=lambda: _env("YARN_RM_URL", "http://resourcemanager:8088"))
+
+    # --- Scheduled scoring (S3); a run older than 2x this is stale on the health page ---
+    scorer_interval_minutes: int = field(default_factory=lambda: int(_env("SCORER_INTERVAL_MINUTES", "15")))
 
     # --- Puller outbox (stage 0 on the health page); relative paths are from the repo root ---
     data_dir: str = field(default_factory=lambda: _env("DATA_DIR", "data"))

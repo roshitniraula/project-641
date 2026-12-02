@@ -31,7 +31,7 @@ from pyspark.sql import SparkSession, Window
 from pyspark.sql import functions as F
 from sqlalchemy import text
 
-from common import FEATURES, MIN_ACTIVE_WINDOWS, mysql_engine, write_mysql
+from common import FEATURES, MIN_ACTIVE_WINDOWS, MIN_FLAG_TRADES, mysql_engine, write_mysql
 
 EXIT_OK, EXIT_FAILED, EXIT_NOTHING = 0, 1, 2
 ISO = "yyyy-MM-dd'T'HH:mm:ss'Z'"
@@ -46,6 +46,9 @@ def parse_args(argv):
     p.add_argument("--hours", type=float, default=24.0, help="history to score (default 24)")
     p.add_argument("--window-minutes", type=int, default=15)
     p.add_argument("--threshold", type=float, default=2.0, help="flag windows scoring at least this")
+    p.add_argument("--min-trades", type=int, default=MIN_FLAG_TRADES,
+                   help="flag only windows with at least this many trades (default {}); "
+                        "scoring is unchanged".format(MIN_FLAG_TRADES))
     p.add_argument("--min-cluster-share", type=float, default=0.05)
     p.add_argument("--seed", type=int, default=641)
     p.add_argument("--k", type=int, help="fixed k (k_source = fixed); omit to choose k by the elbow")
@@ -95,7 +98,11 @@ def load_trades(spark, markets, start, end):
            .load())
     # The pandas scorer works on whole seconds (source_timestamp_s); truncate the same way.
     ts = F.timestamp_seconds(F.unix_timestamp("traded_at"))
-    return (raw.where(F.col("valid"))
+    # Filter on the stored column first so the connector can push the range down to Cassandra
+    # instead of reading the whole table. Exact: start and end are whole seconds, and ts is
+    # traded_at truncated to the second. The ts filter below stays as the definition.
+    return (raw.where((F.col("traded_at") >= F.lit(start)) & (F.col("traded_at") < F.lit(end)))
+            .where(F.col("valid"))
             .withColumn("ts", ts)
             .where((F.col("ts") >= F.lit(start)) & (F.col("ts") < F.lit(end)))
             .join(markets.select("market_id"), "market_id")
@@ -256,6 +263,21 @@ def dump_json(path, scored, flagged):
     print("wrote parity file {}".format(path))
 
 
+def close_abandoned_runs(engine):
+    """Mark `running` rows left by a run that was killed (OOM, docker kill) as failed.
+
+    Every run goes through submit.sh, which holds data/locks/scorer.lock, so while this
+    process runs no other run can be in progress: any `running` row is abandoned.
+    """
+    with engine.begin() as conn:
+        n = conn.execute(text("""
+            UPDATE model_runs SET status = 'failed', finished_at = :now,
+                   error = 'abandoned: the process ended before the run finished'
+            WHERE status = 'running'"""), {"now": naive_utc(datetime.now(timezone.utc))}).rowcount
+    if n:
+        print("marked {} abandoned running run(s) as failed".format(n), file=sys.stderr)
+
+
 def insert_run(engine, run, args, start, end, engine_name):
     with engine.begin() as conn:
         conn.execute(text("""
@@ -308,7 +330,8 @@ def run_job(spark, args, run_id, start, end, engine_name, db):
     scored, model, info = score(x, args)
     scored = scored.drop("x").cache()
     n_windows = scored.count()
-    flagged = scored.where(F.col("anomaly_score") >= args.threshold).orderBy(F.desc("anomaly_score"))
+    flagged = (scored.where((F.col("anomaly_score") >= args.threshold) & (F.col("trade_count") >= args.min_trades))
+               .orderBy(F.desc("anomaly_score")))
 
     flagged_pdf = flagged.toPandas()
     for col in ("window_start", "window_end"):
@@ -318,7 +341,8 @@ def run_job(spark, args, run_id, start, end, engine_name, db):
           "k={} ({}), cluster shares {}".format(
               n_windows, args.window_minutes, len(keep), start, end, info["k"], info["k_source"],
               [round(s, 3) for s in info["cluster_shares"]]))
-    print("flagged {} windows with score >= {}:".format(len(flagged_pdf), args.threshold))
+    print("flagged {} windows with score >= {} and >= {} trades:".format(
+        len(flagged_pdf), args.threshold, args.min_trades))
     print_top(flagged_pdf, questions)
 
     if args.dump_json:
@@ -333,7 +357,7 @@ def run_job(spark, args, run_id, start, end, engine_name, db):
     model.write().overwrite().save(model_path)
     (scored.drop(*["s_" + f for f in FEATURES]).drop("dist")
      .write.mode("overwrite").parquet(features_path))
-    write_mysql(db, None, {}, flagged_pdf, keep, run_id=run_id)
+    write_mysql(db, None, {}, flagged_pdf, keep, naive_utc(start), naive_utc(end), run_id=run_id)
     finish_run(db, run_id, status="succeeded", spark_app_id=spark.sparkContext.applicationId,
                k=info["k"], k_source=info["k_source"], elbow=info["elbow"],
                cluster_shares=info["cluster_shares"], markets_scored=len(keep),
@@ -356,6 +380,7 @@ def main(argv=None):
     db = mysql_engine()
     try:
         if not args.dry_run:
+            close_abandoned_runs(db)
             insert_run(db, run_id, args, start, end, engine_name)
         try:
             run_job(spark, args, run_id, start, end, engine_name, db)
